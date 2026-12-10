@@ -1,0 +1,48 @@
+[
+ {
+  "id": "aaa-111",
+  "text": "Senior Data Engineer",
+  "categories": {
+   "location": "Austin, TX",
+   "commitment": "Full-time",
+   "team": "Data"
+  },
+  "descriptionPlain": "Own our data platform.",
+  "lists": [
+   {
+    "text": "Requirements",
+    "content": "<li>5+ years of experience with Spark and Airflow</li><li>Snowflake, Kafka</li>"
+   }
+  ],
+  "additionalPlain": "",
+  "hostedUrl": "https://jobs.lever.co/globex/aaa-111",
+  "applyUrl": "https://jobs.lever.co/globex/aaa-111/apply",
+  "createdAt": 1733700000000,
+  "workplaceType": "on-site"
+ },
+ {
+  "id": "bbb-222",
+  "text": "Data Scientist I",
+  "categories": {
+   "location": "Remote, US",
+   "commitment": "Full-time",
+   "team": "Analytics"
+  },
+  "descriptionPlain": "Build forecasting and portfolio models for our investing product.",
+  "lists": [
+   {
+    "text": "What you bring",
+    "content": "<li>Python, pandas, scikit-learn</li><li>Statistics, time series forecasting</li><li>SQL</li>"
+   },
+   {
+    "text": "Bonus points",
+    "content": "<li>Portfolio optimization research</li><li>PyTorch</li>"
+   }
+  ],
+  "additionalPlain": "We sponsor visas.",
+  "hostedUrl": "https://jobs.lever.co/globex/bbb-222",
+  "applyUrl": "https://jobs.lever.co/globex/bbb-222/apply",
+  "createdAt": 1733800000000,
+  "workplaceType": "remote"
+ }
+]
