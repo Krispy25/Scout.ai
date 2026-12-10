@@ -109,7 +109,8 @@ Repo: `Krispy25/Scout.ai` on GitHub (renamed from Resume-Automation on 2026-12-1
   browser). The repo was renamed to Scout.ai on 2026-12-10: GitHub redirects
   the old repo links, but the Pages site moves to the new address and the old
   /Resume-Automation/ site address stops working. The scout.ai domain is not
-  ours, so don't link it. History was squashed to one commit before going public.
+  ours, so don't link it. History was squashed to one commit before going public. Scout runs on a computer only (Python +
+  Ollama), so the site makes no phone claims; the site itself stays responsive.
   Everything pushed is public: keep personal data out of commits.
   Screenshots come from demo data (fake resume "Alex Rivera", made-up companies
   in cities across the US), never a real resume. Retake them after visible UI

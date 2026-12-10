@@ -178,9 +178,7 @@ main { overflow-x: clip; }
 .gallery img { transition: transform .1s, box-shadow .1s; }
 .gallery figcaption { margin-top: 12px; font-size: 14.5px; color: var(--fg-2); }
 .gallery figcaption b { font: 800 12px/1 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--blue-ink); margin-right: 8px; }
-.g-phone { grid-column: span 2; display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: end; }
-.g-phone img { width: 260px; }
-@media (max-width: 760px) { .gallery { grid-template-columns: 1fr; } .g-phone { grid-column: auto; grid-template-columns: 1fr; } .g-phone img { width: 220px; } }
+@media (max-width: 760px) { .gallery { grid-template-columns: 1fr; } }
 
 /* rules */
 .never { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; border-top: var(--b); }
