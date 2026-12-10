@@ -131,11 +131,18 @@ def fill_one(page, a: Answer) -> bool:
         return False
 
 
-def fill_page(page, answers: list[Answer], highlight: bool = True) -> FillReport:
+def fill_page(page, answers: list[Answer], highlight: bool = True,
+              only: set[int] | None = None) -> FillReport:
+    """Fill answers and highlight the form. only: fill just these answer numbers and
+    leave the rest of the page as it is (so your own edits in the window stay)."""
     rep = FillReport(url=page.url, answers=answers)
     items = []
-    for a in answers:
-        ok = fill_one(page, a)
+    for n, a in enumerate(answers):
+        if only is None or n in only:
+            ok = fill_one(page, a)
+        else:
+            ok = a.value not in (None, "", []) and getattr(a, "_filled", True)
+        a._filled = ok
         if a.sensitive and a.sensitive not in rep.sensitive:
             rep.sensitive.append(a.sensitive)
         if a.sure and ok:
@@ -217,6 +224,26 @@ class ApplySession(threading.Thread):
         self.report: FillReport | None = None
         self.state = "opening"   # opening | waiting | closed | failed
         self.submit_clicked = False
+        self.answers: list[Answer] = []
+
+    def _ask(self, cmd: str, arg=None, timeout: float = 60):
+        """Run a command on the browser thread and wait for its reply."""
+        if self.state != "waiting":
+            raise RuntimeError(f"the application window isn't open (state: {self.state})")
+        reply: queue.Queue = queue.Queue()
+        self.commands.put((cmd, arg, reply))
+        try:
+            ok, value = reply.get(timeout=timeout)
+        except queue.Empty:
+            raise RuntimeError("the browser didn't answer in time") from None
+        if not ok:
+            raise RuntimeError(value)
+        return value
+
+    def set_answers(self, values: dict[int, object]) -> FillReport:
+        """Fill fields by their number in self.answers (answers you gave, e.g. through Claude).
+        Those become "sure"; the page highlights are redrawn."""
+        return self._ask("answer", values)
 
     def finish(self, submit: bool = False, timeout: float = 60) -> FillReport | None:
         """Learn your answers and close the browser. submit=True clicks Submit first (auto mode only)."""
@@ -251,19 +278,40 @@ class ApplySession(threading.Thread):
                     open_application(page, self.url)
                     fields = read_fields(page)
                     answers = decide(fields, self.app, self.saved, **self.kw)
+                    self.answers = answers
                     self.report = fill_page(page, answers)
                     self.state = "waiting"
                     self.ready.set()
                     while True:
                         try:
-                            cmd, arg = self.commands.get(timeout=1)
+                            cmd, arg, *rest = self.commands.get(timeout=1)
                         except queue.Empty:
                             if not ctx.pages:       # you closed the window
                                 break
                             continue
+                        reply = rest[0] if rest else None
+                        if cmd == "answer":
+                            try:
+                                remembered = 0
+                                for i, value in arg.items():
+                                    a = answers[int(i)]
+                                    a.value, a.status, a.source, a.note = value, "sure", "user", ""
+                                    # remembered for next time, like answers typed in the window
+                                    if value not in (None, "", []) and a.field.type != "file" and a.sensitive != "legal":
+                                        self.saved.set(a.field.label, value)
+                                        remembered += 1
+                                if remembered:
+                                    self.saved.save()
+                                learned_before = self.report.learned + remembered
+                                self.report = fill_page(page, answers, only={int(i) for i in arg})
+                                self.report.learned = learned_before
+                                reply.put((True, self.report))
+                            except Exception as e:
+                                reply.put((False, f"couldn't fill those fields: {e}"))
+                            continue
                         if cmd == "finish":
                             if ctx.pages:
-                                self.report.learned = learn(page, answers, self.saved)
+                                self.report.learned += learn(page, answers, self.saved)
                                 if arg:
                                     self.submit_clicked = click_submit(page)
                             break

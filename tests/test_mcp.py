@@ -115,7 +115,9 @@ def test_mcp_server_over_stdio(tools, tmp_path):
         send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = {t["name"] for t in recv(2)["result"]["tools"]}
         assert names == {"refresh_jobs", "search_jobs", "get_job", "get_profile", "save_review",
-                         "set_job_status", "tailor_resume"}
+                         "set_job_status", "tailor_resume", "start_application", "answer_fields",
+                         "submit_application", "close_application", "list_applications",
+                         "daily_summary", "get_settings", "update_settings", "list_resumes", "use_resume"}
         send({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
               "params": {"name": "search_jobs", "arguments": {"limit": 2}}})
         res = recv(3)["result"]
@@ -137,3 +139,119 @@ def test_claude_setup_prints_working_settings(capsys, tmp_path):
     scout = snippet["mcpServers"]["scout"]
     assert scout["args"][:2] == ["-m", "jobhunt.mcp_server"] and scout["env"]["PYTHONPATH"] == str(ROOT)
     assert "claude mcp add scout" in out
+
+
+# ---------- applying from Claude (real headless browser) ----------
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def _browser_or_skip():
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            try:
+                p.chromium.launch(args=["--no-sandbox"]).close()
+            except Exception:
+                p.chromium.launch(channel="chrome", args=["--no-sandbox"]).close()
+    except Exception as e:
+        pytest.skip(f"no browser available: {e}")
+
+
+def _tools_for_form(tmp_path, form: str, applicant: dict):
+    from jobhunt import db
+    from jobhunt.models import Job
+    (tmp_path / "resume.txt").write_text(RESUME)
+    cfg = {"resume": str(tmp_path / "resume.txt"), "database": str(tmp_path / "jobs.db"), "profile": {},
+           "applicant": applicant, "deep": {}, "tailor": {}, "brain": "claude",
+           "apply": {"browser": "none", "profile_dir": str(tmp_path / "browser")}}
+    url = (FIX / form).as_uri()
+    t = ScoutTools(cfg)
+    db.upsert_jobs(t.conn, [Job("greenhouse", "acme", "7", "Data Analyst", "Chicago", url, url, "SQL")])
+    return t, "greenhouse:acme:7"
+
+
+def test_apply_from_claude_needs_user_answers_and_a_yes(tmp_path):
+    _browser_or_skip()
+    t, jid = _tools_for_form(tmp_path, "greenhouse_form.html",
+                             {"first_name": "Alex", "last_name": "Rivera", "email": "alex@example.com"})
+    view = t.start_application(jid, show_browser=False)
+    try:
+        by = {f["label"]: f for f in view["fields"]}
+        assert by["First Name"]["status"] == "filled" and by["First Name"]["value"] == "Alex"
+        assert by["Gender"]["value"] == "I don't wish to answer"           # EEO: declined by default
+        must = {view["fields"][n]["label"]: n for n in view["blocking_submit"]}
+        assert set(must) == {"Are you legally authorized to work in the United States?",
+                             "Will you now or in the future require sponsorship for employment visa status?",
+                             "Why do you want to work at Acme?", "I certify that the information above is true"}
+        assert "Phone" not in must                                        # optional: may stay empty
+        with pytest.raises(ValueError, match="clear yes"):
+            t.submit_application(jid)
+        with pytest.raises(ValueError, match="still need"):
+            t.submit_application(jid, user_confirmed=True)
+        after = t.answer_fields(jid, {
+            str(must["Are you legally authorized to work in the United States?"]): "Yes",
+            str(must["Will you now or in the future require sponsorship for employment visa status?"]): "No",
+            str(must["Why do you want to work at Acme?"]): "Your pricing team's work.",
+            str(must["I certify that the information above is true"]): "yes",
+        })
+        assert after["blocking_submit"] == []
+        by = {f["label"]: f for f in after["fields"]}
+        assert by["Why do you want to work at Acme?"]["filled_from"] == "user"
+        with pytest.raises(ValueError):
+            t.answer_fields(jid, {"999": "x"})
+    finally:
+        out = t.close_application(jid)          # the user decides not to send it
+    assert out["closed"] is True and out["learned_answers"] >= 1
+    assert t.list_applications()["waiting_on_you"][0]["id"] == jid   # filled, not sent
+    assert t.get_job(jid)["status"] != "applied"
+
+
+def test_submit_from_claude_after_yes(tmp_path):
+    _browser_or_skip()
+    t, jid = _tools_for_form(tmp_path, "simple_form.html",
+                             {"first_name": "Alex", "last_name": "Rivera", "email": "alex@example.com"})
+    view = t.start_application(jid, show_browser=False)
+    pdf = tmp_path / "resume.pdf"; pdf.write_bytes(b"%PDF-1.4 fake")
+    if view["needs_you"]:
+        t.answer_fields(jid, {str(f["n"]): str(pdf) for f in view["needs_you"]})
+    out = t.submit_application(jid, user_confirmed=True)
+    assert out["submitted"] is True
+    assert t.get_job(jid)["status"] == "applied"
+    assert t.list_applications()["sent"][0]["note"] == "sent from Claude"
+    assert "Sent 1" in t.daily_summary()["text"]
+    with pytest.raises(ValueError, match="isn't open"):
+        t.answer_fields(jid, {"0": "x"})
+
+
+# ---------- settings and resumes from Claude ----------
+
+def test_settings_and_resumes_from_claude(tmp_path):
+    from jobhunt import config as config_mod
+    (tmp_path / "resume.txt").write_text(RESUME)
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.safe_dump({
+        "resume": "resume.txt", "database": "jobs.db", "brain": "ollama",
+        "profile": {"target_titles": ["data analyst"], "level": "entry"},
+        "sources": {"greenhouse": ["acme"]}, "scoring": {"embeddings": "tfidf"}, "deep": {}}))
+    t = ScoutTools(config_mod.load(cfg_path), client=mock_client(), config_path=cfg_path)
+    s = t.get_settings()
+    assert s["profile"]["target_titles"] == ["data analyst"] and "auto.min_score" in s["editable"]
+    t.update_settings({"profile.target_titles": ["data analyst", "data scientist"], "auto.min_score": 90,
+                       "applicant.phone": "555-0100", "brain": "claude"})
+    raw = config_mod.load_raw(cfg_path)
+    assert raw["profile"]["target_titles"][1] == "data scientist" and raw["auto"]["min_score"] == 90
+    assert raw["applicant"]["phone"] == "555-0100" and t.cfg["brain"] == "claude"
+    for bad in ({"database": "x.db"}, {"auto.min_score": "high"}, {"brain": "gpt"}, {"profile.level": "boss"}):
+        with pytest.raises(ValueError):
+            t.update_settings(bad)
+    t.refresh_jobs()
+    (tmp_path / "resumes").mkdir()
+    (tmp_path / "resumes" / "data.txt").write_text(RESUME.replace("Python", "Python, Tableau"))
+    names = {r["name"]: r for r in t.list_resumes()}
+    assert names["resume.txt"]["active"] and not names["data.txt"]["active"]
+    out = t.use_resume("resumes/data.txt")
+    assert out["changed"] and out["rescored"] >= 1
+    assert {r["name"]: r["active"] for r in t.list_resumes()}["data.txt"] is True
+    with pytest.raises(ValueError):
+        t.use_resume("../outside.txt")

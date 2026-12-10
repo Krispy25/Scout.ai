@@ -1,7 +1,9 @@
 """Optional MCP server: lets Claude (Desktop or Code) use Scout.
 
-Claude becomes the brain (careful reviews, tailored wording); Scout supplies the
-hands (fetching, fast scoring, checking, PDFs, storage, form filling). Scout
+With it the user can run all of Scout from Claude: find and review jobs, tailor
+resumes, fill and send applications, change settings and switch resumes. Claude
+is the brain (reviews, wording, relaying the user's answers); Scout is the hands
+(fetching, fast scoring, checking rewrites, PDFs, the browser, storage). Scout
 never needs this to run.
 
 Claude starts it once it's in Claude's settings (see README):
@@ -22,20 +24,25 @@ from .llm import Ollama
 from .mcp_tools import ScoutTools
 
 INSTRUCTIONS = """Scout is the user's local job-hunt app. It fetches jobs from company career
-boards every hour, fast-scores each against the user's resume, and keeps everything
-on the user's computer.
+boards every hour, fast-scores each against the user's resume, tailors resumes, fills
+in applications, and keeps everything on the user's computer. Through these tools the
+user can run all of Scout from this chat.
 
-Typical flow: search_jobs -> get_job for the ones worth a closer look -> compare with
-get_profile -> save_review so your review ranks the list in Scout -> tailor_resume with
-your rewrites -> tell the user to open the job in Scout (open_in_scout link) to check
-the resume and fill the application. Only call refresh_jobs if the user asks for fresh
-jobs or the list is empty.
+Typical flow: search_jobs -> get_job -> compare with get_profile -> save_review (your
+review ranks the board) -> tailor_resume with your rewrites -> start_application (opens
+the form in a browser window on the user's computer and fills what Scout knows) ->
+ask the user about every field marked "needs you" and send their answers with
+answer_fields -> show them the filled form -> submit_application only after they say
+yes for this job. Only call refresh_jobs if the user asks for fresh jobs or the list is
+empty. daily_summary and list_applications show what's sent and what's waiting.
 
-When rewriting, use only what the resume says: reword and reorder, never add a skill,
-tool, number, employer or responsibility. Scout checks every rewrite and blocks ones
-that add skills or numbers; report blocked ones to the user rather than retrying them
-with invented facts. Leave salary, visa/sponsorship and legal answers to the user.
-Scout never clicks Submit on an application; the user does."""
+Rules: when rewriting, use only what the resume says; never add a skill, tool, number,
+employer or responsibility. Scout blocks rewrites that add skills or numbers; tell the
+user about blocked ones instead of retrying with invented facts. Never answer salary,
+visa/sponsorship, demographic or legal/certification questions on the user's behalf:
+ask them and pass their exact answer. Never submit without the user's clear yes for
+that specific job. If a form has a CAPTCHA, the user solves it and submits in the
+browser window themselves."""
 
 
 def _server_class():
@@ -102,6 +109,73 @@ def build_server(tools: ScoutTools):
         did not add. With no rewrites it only reorders."""
         return tools.tailor_resume(job_id, bullet_rewrites, summary, pdf)
 
+    @server.tool()
+    def start_application(job_id: str, show_browser: bool = True) -> dict:
+        """Open the job's application form in a browser window on the user's computer and fill
+        everything Scout knows (profile, saved answers, the tailored resume PDF). Returns every
+        field with a number n, its value, and status "filled" or "needs you", plus
+        blocking_submit: the field numbers that must be answered (or their guess OK'd) before
+        submitting. Optional fields can stay empty. Takes up to a minute. The window stays open until submit_application or close_application."""
+        return tools.start_application(job_id, show_browser)
+
+    @server.tool()
+    def answer_fields(job_id: str, answers: dict[str, str]) -> dict:
+        """Fill fields of the open application: {field number n: value}. For dropdowns and
+        radio buttons use one of the field's options exactly; for checkbox groups separate
+        choices with ";". Use the user's own words for anything personal or sensitive. To accept
+        Scout's guess for a "needs you" field after the user agrees, send that same value."""
+        return tools.answer_fields(job_id, answers)
+
+    @server.tool()
+    def submit_application(job_id: str, user_confirmed: bool = False) -> dict:
+        """Press Submit on the open application. Only after the user saw the filled form and said
+        yes for this job (then pass user_confirmed=true). Refused while a required field is empty,
+        a guess hasn't been OK'd, or the form has a CAPTCHA. Marks the job applied when the site confirms."""
+        return tools.submit_application(job_id, user_confirmed)
+
+    @server.tool()
+    def close_application(job_id: str, submitted_myself: bool = False) -> dict:
+        """Close the application window without Scout submitting. submitted_myself=true if the
+        user pressed Submit in the window themselves, so the job is marked applied. Answers the
+        user typed in the window are remembered for next time."""
+        return tools.close_application(job_id, submitted_myself)
+
+    @server.tool()
+    def list_applications() -> dict:
+        """Applications open right now, ones waiting on the user (queued by auto mode, filled but
+        not sent, or tailored and approved), and ones already sent."""
+        return tools.list_applications()
+
+    @server.tool()
+    def daily_summary(hours: int = 24) -> dict:
+        """What happened lately: new and strong matches, applications sent (and how many by auto
+        mode), and what's waiting on the user."""
+        return tools.daily_summary(hours)
+
+    @server.tool()
+    def get_settings() -> dict:
+        """Scout's settings: brain, profile (titles, locations, level), job sources, auto mode,
+        applicant details used on forms, refresh interval, and which keys can be changed."""
+        return tools.get_settings()
+
+    @server.tool()
+    def update_settings(changes: dict) -> dict:
+        """Change settings, e.g. {"profile.target_titles": ["data analyst"], "auto.min_score": 85,
+        "sources.greenhouse": ["stripe", "figma"], "applicant.phone": "..."}. Only the keys listed
+        by get_settings can change. Confirm with the user before turning auto mode on."""
+        return tools.update_settings(changes)
+
+    @server.tool()
+    def list_resumes() -> list[dict]:
+        """The user's resume versions, with the one in use marked active."""
+        return tools.list_resumes()
+
+    @server.tool()
+    def use_resume(path: str) -> dict:
+        """Switch to another resume version (path from list_resumes). All jobs are re-scored
+        against it and old reviews are cleared."""
+        return tools.use_resume(path)
+
     return server
 
 
@@ -111,7 +185,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="scout: %(message)s")
     cfg = config.load(args.config)
-    tools = ScoutTools(cfg, ollama=Ollama(cfg["ollama_url"]))
+    tools = ScoutTools(cfg, ollama=Ollama(cfg["ollama_url"]), config_path=args.config)
     build_server(tools).run(transport="stdio")
 
 

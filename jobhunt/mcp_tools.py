@@ -10,13 +10,17 @@ Plain Python so it's easy to test without MCP installed.
 
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import os
 import threading
 from urllib.parse import quote
 
-from . import db, pipeline
+from pathlib import Path
+
+from . import auto, db, pipeline, resumes
+from . import config as config_mod
 from . import resume_struct as rs
 from .llm import Ollama
 from .resume import load_resume
@@ -53,9 +57,50 @@ def _summary(row) -> dict:
     }
 
 
+# settings Claude may change: dotted path -> expected type(s)
+EDITABLE = {
+    "brain": str,
+    "profile.target_titles": list, "profile.exclude_titles": list, "profile.locations": list,
+    "profile.remote_ok": bool, "profile.level": str, "profile.years_experience": (int, float),
+    "sources.greenhouse": list, "sources.lever": list, "sources.ashby": list,
+    "auto.enabled": bool, "auto.min_score": (int, float), "auto.daily_cap": int,
+    "server.every_minutes": int,
+}
+APPLICANT_KEYS = ("first_name", "last_name", "email", "phone", "linkedin", "github", "website",
+                  "location", "school", "degree", "major", "graduation", "work_authorized",
+                  "needs_sponsorship", "salary_expectation")
+
+
+def _blocking(fields: list[dict]) -> list[dict]:
+    """Fields that stop a submit: required and empty, or holding a guess the user
+    hasn't OK'd. Optional fields left empty don't block."""
+    return [f for f in fields if f["status"] == "needs you"
+            and (f["required"] or f["value"] not in (None, "", []))]
+
+
+def _field_rows(answers) -> list[dict]:
+    """The form, field by field, for Claude to read out and fill."""
+    rows = []
+    for n, a in enumerate(answers):
+        f = a.field
+        value = a.value
+        if f.type == "file":
+            value = Path(str(value)).name if value else None
+        rows.append({
+            "n": n, "label": f.label or f.name, "type": f.type, "required": f.required,
+            "options": f.options[:40], "value": value,
+            "status": "filled" if a.sure else "needs you",
+            "filled_from": a.source, "sensitive": a.sensitive, "note": a.note,
+        })
+    return rows
+
+
 class ScoutTools:
-    def __init__(self, cfg: dict, conn=None, ollama: Ollama | None = None, client=None):
+    def __init__(self, cfg: dict, conn=None, ollama: Ollama | None = None, client=None,
+                 config_path: str | Path | None = None):
         self.cfg = cfg
+        self.config_path = Path(config_path) if config_path else None
+        self.sessions: dict = {}   # job id -> open ApplySession
         self.conn = conn or db.connect(cfg["database"])
         self.ollama = ollama
         self.client = client  # httpx client for fetching; None = the real network
@@ -169,3 +214,189 @@ class ScoutTools:
             "gaps_not_added": res.gaps,
             "review_in_scout": self.dashboard_url(f"/job/{quote(row['id'], safe=':')}"),
         }
+
+    # ---------- applying ----------
+
+    def _open(self, job_id: str):
+        row = self._row(job_id)
+        s = self.sessions.get(row["id"])
+        if s is None or s.state != "waiting":
+            raise ValueError("That application isn't open. Call start_application first.")
+        return row, s
+
+    def _application_view(self, row, s) -> dict:
+        rep = s.report
+        fields = _field_rows(s.answers)
+        return {
+            "id": row["id"], "title": row["title"], "company": row["company"],
+            "filled": rep.filled, "needs_you": [f for f in fields if f["status"] == "needs you"],
+            "blocking_submit": [f["n"] for f in _blocking(fields)],
+            "captcha": rep.captcha, "sensitive_kinds": rep.sensitive, "fields": fields,
+        }
+
+    @_locked
+    def start_application(self, job_id: str, show_browser: bool = True) -> dict:
+        row = self._row(job_id)
+        old = self.sessions.get(row["id"])
+        if old is not None and old.state == "waiting":
+            return self._application_view(row, old)
+        local = self.ollama if str(self.cfg.get("brain") or "ollama").lower() != "claude" else None
+        s = pipeline.start_apply(self.conn, self.cfg, row["id"], ollama=local, headless=not show_browser)
+        s.ready.wait(120)
+        if s.report is None or s.report.error or s.state != "waiting":
+            err = (s.report.error if s.report else None) or "the form didn't open in time"
+            s.finish(submit=False, timeout=10)
+            raise ValueError(f"Couldn't open the application: {err}")
+        self.sessions[row["id"]] = s
+        return self._application_view(row, s)
+
+    @_locked
+    def answer_fields(self, job_id: str, answers: dict[str, object]) -> dict:
+        row, s = self._open(job_id)
+        values = {}
+        for k, v in (answers or {}).items():
+            n = int(k)
+            if not 0 <= n < len(s.answers):
+                raise ValueError(f"No field number {n}; field numbers are 0-{len(s.answers) - 1}")
+            values[n] = v
+        s.set_answers(values)
+        return self._application_view(row, s)
+
+    @_locked
+    def submit_application(self, job_id: str, user_confirmed: bool = False) -> dict:
+        row, s = self._open(job_id)
+        if not user_confirmed:
+            raise ValueError("Show the user the filled form and get a clear yes for this job, "
+                             "then call again with user_confirmed=true.")
+        rep = s.report
+        if rep.captcha:
+            raise ValueError("The form has a CAPTCHA. The user has to solve it and press Submit in the "
+                             "browser window, then call close_application with submitted_myself=true.")
+        fields = _field_rows(s.answers)
+        open_fields = _blocking(fields)
+        if open_fields:
+            names = "; ".join(f"{f['n']}: {f['label'][:60]}" for f in open_fields[:8])
+            raise ValueError("These fields still need the user's answer (or their OK on the guess, sent back "
+                             f"with answer_fields): {names}")
+        left_empty = [f["label"] for f in fields if f["status"] == "needs you" and f not in open_fields]
+        s.finish(submit=True)
+        self.sessions.pop(row["id"], None)
+        if s.submit_clicked:
+            db.set_status(self.conn, row["id"], "applied")
+            db.set_application_state(self.conn, row["id"], "submitted", "sent from Claude")
+            return {"submitted": True, "id": row["id"], "optional_left_empty": left_empty,
+                    "learned_answers": s.report.learned if s.report else 0}
+        db.set_application_state(self.conn, row["id"], "filled",
+                                 "Submit was clicked from Claude but no confirmation showed")
+        return {"submitted": False, "id": row["id"],
+                "why": "Submit was clicked but the page didn't confirm it. Check your email for a "
+                       "confirmation, or open the job and apply again."}
+
+    @_locked
+    def close_application(self, job_id: str, submitted_myself: bool = False) -> dict:
+        row = self._row(job_id)
+        s = self.sessions.pop(row["id"], None)
+        if s is None:
+            if submitted_myself:
+                db.set_status(self.conn, row["id"], "applied")
+                db.set_application_state(self.conn, row["id"], "submitted", "sent by you")
+            return {"closed": False, "marked_applied": bool(submitted_myself)}
+        pipeline.finish_apply(self.conn, s, submitted_myself)
+        return {"closed": True, "marked_applied": bool(submitted_myself),
+                "learned_answers": s.report.learned if s.report else 0}
+
+    @_locked
+    def list_applications(self) -> dict:
+        waiting = auto.queue(self.conn)
+        sent = auto.log_rows(self.conn, limit=50)
+        return {
+            "open_now": [{"id": k, "state": v.state} for k, v in self.sessions.items()],
+            "waiting_on_you": [{"id": r["id"], "title": r["title"], "company": r["company"],
+                                "state": r["app_state"], "note": r["app_note"]} for r in waiting],
+            "sent": [{"id": r["id"], "title": r["title"], "company": r["company"],
+                      "applied_at": r["applied_at"], "note": r["app_note"]} for r in sent],
+        }
+
+    @_locked
+    def daily_summary(self, hours: int = 24) -> dict:
+        s = auto.summary(self.conn, since_hours=int(hours))
+        s["text"] = auto.summary_text(s)
+        return s
+
+    # ---------- settings and resumes ----------
+
+    def _need_config_path(self) -> Path:
+        if self.config_path is None:
+            raise ValueError("Scout was started without a config file path")
+        return self.config_path
+
+    def _reload(self) -> None:
+        self.cfg = config_mod.load(self._need_config_path())
+
+    @_locked
+    def get_settings(self) -> dict:
+        raw = config_mod.load_raw(self._need_config_path())
+        out = {k: copy.deepcopy(raw.get(k)) for k in ("brain", "profile", "sources", "auto", "server")}
+        out["applicant"] = {k: (raw.get("applicant") or {}).get(k) for k in APPLICANT_KEYS}
+        out["editable"] = sorted(EDITABLE) + [f"applicant.{k}" for k in APPLICANT_KEYS]
+        return out
+
+    @_locked
+    def update_settings(self, changes: dict[str, object]) -> dict:
+        path = self._need_config_path()
+        raw = config_mod.load_raw(path)
+        done = {}
+        for key, value in (changes or {}).items():
+            want = EDITABLE.get(key)
+            if want is None and key.startswith("applicant.") and key.split(".", 1)[1] in APPLICANT_KEYS:
+                want = (str, bool, int, float, type(None))
+            if want is None:
+                raise ValueError(f"{key!r} can't be changed from here. Changeable: "
+                                 + ", ".join(sorted(EDITABLE)) + ", applicant.<field>")
+            if isinstance(value, bool) and want in (int, (int, float)):
+                raise ValueError(f"{key} needs a number")
+            if not isinstance(value, want):
+                raise ValueError(f"{key} needs a {getattr(want, '__name__', 'value of the right kind')}")
+            if key == "brain" and value not in ("ollama", "claude"):
+                raise ValueError("brain must be ollama or claude")
+            if key == "profile.level" and value not in ("intern", "entry", "mid", "senior"):
+                raise ValueError("level must be intern, entry, mid or senior")
+            node = raw
+            parts = key.split(".")
+            for part in parts[:-1]:
+                if not isinstance(node.get(part), dict):
+                    node[part] = {}
+                node = node[part]
+            node[parts[-1]] = value
+            done[key] = value
+        config_mod.save(path, raw)
+        self._reload()
+        return {"saved": done, "note": "Scout's dashboard picks these up on its next run; "
+                                       "new titles or companies are fetched on the next refresh."}
+
+    @_locked
+    def list_resumes(self) -> list[dict]:
+        base = self._need_config_path().parent
+        return [{**r, "added": r["added"].isoformat(timespec="minutes")}
+                for r in resumes.list_all(base, self.cfg.get("resume"))]
+
+    @_locked
+    def use_resume(self, path: str) -> dict:
+        cfg_path = self._need_config_path()
+        base = cfg_path.parent
+        new = resumes.resolve(base, path)
+        old = self.cfg.get("resume")
+        if old and Path(old).resolve() == new:
+            return {"using": new.name, "changed": False}
+        if old and Path(old).is_file() and Path(old).suffix.lower() in resumes.TYPES \
+                and not Path(old).resolve().is_relative_to(resumes.folder(base).resolve()):
+            old = resumes.add(base, Path(old).name, Path(old).read_bytes())  # keep it switchable
+        resumes.switch(base, old, new, pipeline.resume_json_path(self.cfg))
+        raw = config_mod.load_raw(cfg_path)
+        raw["resume"] = resumes._rel(base, new)
+        config_mod.save(cfg_path, raw)
+        self._reload()
+        db.clear_deep(self.conn)   # reviews were made against the old resume
+        n, backend = pipeline.score(self.conn, self.cfg, load_resume(self.cfg["resume"]),
+                                    rescore_all=True, ollama=self.ollama)
+        return {"using": new.name, "changed": True, "rescored": n, "scoring_backend": backend}

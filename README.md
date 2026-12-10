@@ -158,11 +158,11 @@ Pass 1 works without it. For better meaning matches and the deep score:
 ## MCP server (optional)
 
 Scout ships an [MCP](https://modelcontextprotocol.io) server, so MCP clients such
-as Claude Desktop and Claude Code can use your Scout data and tools. The client's
-model does the careful thinking; Scout does the work on your computer. Then you
-can ask things like *"show my best new data jobs, review the top three and tailor
-my resume for the best one."* Scout never needs it: it's off unless you add it
-to a client.
+as Claude Desktop and Claude Code can run all of Scout from a chat: find and
+review jobs, tailor your resume, fill in and send applications, check what's
+waiting, change settings and switch resumes. You never have to open the
+dashboard. The client's model does the thinking; Scout does the work on your
+computer. Scout never needs it: it's off unless you add it to a client.
 
 - **Transport:** stdio. The client starts the server itself
   (`python -m jobhunt.mcp_server --config config.yaml`); there's nothing to host.
@@ -170,8 +170,8 @@ to a client.
 
 **Setup**
 
-1. Set `brain: claude` in `config.yaml`, so Scout leaves careful reviews to the
-   MCP client instead of the local model.
+1. Set `brain: claude` in `config.yaml` (or ask Claude to, once connected), so
+   Scout leaves reviews and form answers to the MCP client instead of the local model.
 2. In the Scout folder, run `.venv/bin/python -m jobhunt claude-setup`
    (Windows: `.venv\Scripts\python -m jobhunt claude-setup`). It prints the
    `mcpServers` entry for Claude Desktop (Settings > Developer > Edit Config) and
@@ -182,17 +182,24 @@ to a client.
 
 | Tool | What it does |
 | --- | --- |
-| `search_jobs` | Your matches, filtered by words, score, status or remote |
-| `get_job` | Everything about one job, plus its dashboard link |
+| `search_jobs` / `get_job` | Your matches, and everything about one job |
 | `get_profile` | Your resume (every bullet by id) and job preferences |
 | `save_review` | Store the client's careful review, which then ranks your board |
 | `tailor_resume` | Takes the client's rewrites by bullet id; Scout checks each one (no new skills, no new numbers), blocks anything invented, and builds the PDF |
-| `set_job_status` | Mark a job saved, applied or hidden |
-| `refresh_jobs` | Fetch and score new postings now |
+| `start_application` | Opens the form in a browser window on your computer and fills what Scout knows; lists every field and which ones need you |
+| `answer_fields` | Fills fields with your answers (passed on by the client) and remembers them for next time |
+| `submit_application` | Presses Submit, only after you said yes for that job and every required field is answered |
+| `close_application` | Closes the form without sending (or after you pressed Submit yourself) |
+| `list_applications` / `daily_summary` | What's open, waiting on you, and sent |
+| `get_settings` / `update_settings` | Titles, locations, level, companies to watch, auto mode, your applicant details |
+| `list_resumes` / `use_resume` | Your resume versions; switching re-scores every job |
+| `set_job_status` / `refresh_jobs` | Save, hide or mark applied; fetch new postings now |
 
-Filling and submitting applications is not an MCP tool: it stays in Scout's
-dashboard, where you press Submit yourself. Keep Scout running (`./start.sh`) so
-the job list stays fresh between conversations.
+**Safety rules the server enforces:** nothing is sent without your yes for that
+specific job; a required field that's empty, or a guess you haven't OK'd, blocks
+Submit; salary, visa, demographic and legal questions are always yours to
+answer; a CAPTCHA means you solve it and submit in the window yourself. Keep
+Scout running (`./start.sh`) so the job list stays fresh between conversations.
 
 ## Job sources
 
