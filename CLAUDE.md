@@ -95,8 +95,10 @@ Repo: `Krispy25/Resume-Automation` on GitHub, MIT licensed.
   Pages from main /docs -> krispy25.github.io/Resume-Automation. `scout.github.io`
   would need a GitHub account or org named "scout" (taken). Alternatives: a new
   free org name (e.g. `<name>.github.io`) or a custom domain. MIT license
-  (2026-12-10, `LICENSE`). Going public was approved: the owner switches the repo
-  to public and Pages to main /docs in GitHub settings (the cloud proxy can't).
+  (2026-12-10, `LICENSE`). The repo is public and the site is live at
+  https://krispy25.github.io/Resume-Automation/ (Pages from main /docs; the cloud
+  proxy can't change repo settings or reach github.io, so check it from a real
+  browser). History was squashed to one commit before going public.
   Everything pushed is public: keep personal data out of commits.
   Screenshots come from demo data (fake resume "Alex Rivera", made-up companies
   in cities across the US), never a real resume. Retake them after visible UI
