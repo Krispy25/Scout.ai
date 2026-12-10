@@ -28,7 +28,7 @@
     <a href="#rules">Rules</a>
     <a href="#start">Get it</a>
   </nav>
-  <a class="nav-star" href="https://github.com/Krispy25/Resume-Automation" data-star>
+  <a class="nav-star" href="https://github.com/Krispy25/Scout.ai" data-star>
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
     <span>Star on GitHub</span><b class="count" data-count hidden></b>
   </a>
@@ -42,7 +42,7 @@
     <h1>Your job hunt,<br>run from <em>your own</em><br>laptop.</h1>
     <p class="lede">Scout pulls fresh jobs every hour, scores every one against your resume, tailors your resume for the job you pick and fills in the application. It all runs on your computer, on a free local AI. No accounts. Your resume never leaves your machine.</p>
     <div class="cta">
-      <a class="btn primary big" href="https://github.com/Krispy25/Resume-Automation" data-star>
+      <a class="btn primary big" href="https://github.com/Krispy25/Scout.ai" data-star>
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
         Star Scout on GitHub
       </a>
@@ -214,7 +214,7 @@
   <div class="term" role="group" aria-label="Install commands">
     <div class="term-bar"><span>Terminal</span><button type="button" class="copy" data-copy>Copy</button></div>
 <pre><code data-code><span class="c"># once</span>
-git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
+git clone https://github.com/Krispy25/Scout.ai scout && cd scout
 ./init.sh        <span class="c"># Windows: init.bat</span>
 
 <span class="c"># every time</span>
@@ -237,7 +237,7 @@ git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
       <h2>If Scout helps your hunt, give it a star.</h2>
       <p>It's free, open source (MIT) and built in the open. A star helps other job seekers find it.</p>
     </div>
-    <a class="btn ink big" href="https://github.com/Krispy25/Resume-Automation" data-star>
+    <a class="btn ink big" href="https://github.com/Krispy25/Scout.ai" data-star>
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
       Star on GitHub<b class="count" data-count hidden></b>
     </a>
@@ -247,7 +247,7 @@ git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
 
 <footer class="foot">
   <span>Scout · MIT licensed · runs on your computer, nothing leaves it</span>
-  <span><a href="https://github.com/Krispy25/Resume-Automation">GitHub</a> · <a href="https://github.com/Krispy25/Resume-Automation/issues">Report a problem</a> · <a href="https://github.com/Krispy25/Resume-Automation#readme">Docs</a></span>
+  <span><a href="https://github.com/Krispy25/Scout.ai">GitHub</a> · <a href="https://github.com/Krispy25/Scout.ai/issues">Report a problem</a> · <a href="https://github.com/Krispy25/Scout.ai#readme">Docs</a></span>
 </footer>
 
 <script>
@@ -259,7 +259,7 @@ git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
     try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1600); } catch (e) {}
   });
   // Live star count; stays hidden if GitHub can't be reached.
-  fetch('https://api.github.com/repos/Krispy25/Resume-Automation').then(r => r.ok ? r.json() : null).then(d => {
+  fetch('https://api.github.com/repos/Krispy25/Scout.ai').then(r => r.ok ? r.json() : null).then(d => {
     if (!d || typeof d.stargazers_count !== 'number') return;
     const n = d.stargazers_count, t = n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
     document.querySelectorAll('[data-count]').forEach(el => { el.textContent = t; el.hidden = false; });
