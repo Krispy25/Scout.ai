@@ -9,6 +9,7 @@
   run [--every 60]   fetch + score + deep now, then repeat every N minutes
   resume             turn your resume into resume.json (edit it if anything is off)
   tailor <id>        tailor your resume for one job: resume.tex/.pdf + changes.md
+  serve              open the dashboard at http://localhost:8765 (keeps fetching hourly)
 """
 
 from __future__ import annotations
@@ -104,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
                                                  help="re-parse even if resume.json exists")
     p = sub.add_parser("tailor"); p.add_argument("id")
     p.add_argument("--no-pdf", action="store_true"); p.add_argument("--no-reword", action="store_true")
+    p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--no-browser", action="store_true")
     args = ap.parse_args(argv)
 
     logging.basicConfig(
@@ -115,6 +118,12 @@ def main(argv: list[str] | None = None) -> int:
         made = config.init(args.config)
         print(f"Created {args.config}. Edit it, put your resume next to it, then run: python -m jobhunt run"
               if made else f"{args.config} already exists.")
+        return 0
+
+    if args.cmd == "serve":  # works before config.yaml exists: the dashboard sets it up
+        from .server import serve
+        print(f"jobhunt dashboard: http://localhost:{args.port}  (Ctrl+C to stop)")
+        serve(args.config, port=args.port, open_browser=not args.no_browser)
         return 0
 
     cfg = config.load(args.config)

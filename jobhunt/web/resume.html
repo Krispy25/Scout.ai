@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Your resume, as jobhunt reads it</h1>
+<p class="muted">Tailoring starts from this. If a bullet landed under the wrong role or a heading was missed, fix it here. Saved to <code>{{ path }}</code>.</p>
+<div class="card">
+  <b>{{ resume.name or "(no name found)" }}</b> · {{ resume.contact|join(" · ") }}
+  {% for s in resume.sections %}<p class="small"><b>{{ s.title }}</b> ({{ s.kind }}):
+    {% if s.kind == "entries" %}{{ s.entries|length }} entries, {{ s.entries|sum(attribute="bullets", start=[])|length }} bullets
+    {% elif s.kind == "skills" %}{{ s["items"]|join(", ") }}{% else %}{{ s.lines|length }} lines{% endif %}</p>{% endfor %}
+</div>
+<form method="post" action="/resume">
+  <textarea name="resume_json" rows="28" spellcheck="false" style="font-family:ui-monospace,monospace;font-size:13px">{{ resume_json }}</textarea>
+  <p><button class="primary" name="action" value="save">Save</button>
+     <button name="action" value="reparse" formnovalidate>Re-read my resume file (throws away edits)</button></p>
+</form>
+{% endblock %}

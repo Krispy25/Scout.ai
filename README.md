@@ -24,6 +24,28 @@ python -m jobhunt run          # fetch + score once, then list your top 20
 python -m jobhunt run --every 60   # keep going every hour
 ```
 
+## The dashboard
+
+The easy way: run `./start.sh` (macOS/Linux) or double-click `start.bat`
+(Windows). It sets everything up on the first run, checks for Ollama and
+downloads models sized to your computer's memory, then opens
+http://localhost:8765.
+
+- **Setup** (first visit): upload your resume, pick titles, places, level and
+  the companies to watch.
+- **Jobs**: your best matches, with filters for score, status, source and
+  remote. Save, hide or mark applied.
+- **Job page**: the score breakdown and deep score, and a button to tailor your
+  resume for that job. Edit the tailored bullets right there, then approve.
+- **Resume**: how jobhunt read your resume; fix anything it got wrong.
+
+While the server runs it fetches and scores new jobs every hour (set
+`server.every_minutes`), even with the tab closed. `./start.sh --on-boot`
+starts it whenever you log in (macOS; `start.bat --on-boot` on Windows).
+It only listens on your own computer (127.0.0.1).
+
+Or by hand: `python -m jobhunt serve`.
+
 ## Commands
 
 | Command | What it does |

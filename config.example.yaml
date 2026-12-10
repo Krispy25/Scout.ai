@@ -87,4 +87,8 @@ tailor:
 # Tailored resumes go here, one folder per job
 output: applications
 
+server:
+  # The dashboard (python -m jobhunt serve) fetches and scores this often
+  every_minutes: 60
+
 ollama_url: http://localhost:11434

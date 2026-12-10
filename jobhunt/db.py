@@ -178,3 +178,48 @@ def set_status(conn: sqlite3.Connection, job_id: str, status: str) -> None:
         raise ValueError(f"unknown status {status!r}")
     conn.execute("UPDATE jobs SET status=? WHERE id=?", (status, job_id))
     conn.commit()
+
+
+def search(conn: sqlite3.Connection, *, min_score: float = 0, status: str | None = None,
+           text: str = "", remote_only: bool = False, source: str | None = None,
+           sort: str = "score", limit: int = 100) -> list[sqlite3.Row]:
+    """Jobs for the dashboard list. status None = everything but hidden."""
+    where = ["j.active=1", "j.score IS NOT NULL", "COALESCE(j.deep_score, j.score) >= ?"]
+    args: list = [min_score]
+    if status:
+        where.append("j.status=?"); args.append(status)
+    else:
+        where.append("j.status != 'hidden'")
+    if text:
+        where.append("(j.title LIKE ? OR j.company LIKE ? OR j.location LIKE ?)")
+        args += [f"%{text}%"] * 3
+    if remote_only:
+        where.append("j.remote=1")
+    if source:
+        where.append("j.source=?"); args.append(source)
+    order = {"score": "COALESCE(j.deep_score, j.score) DESC",
+             "new": "j.first_seen DESC, COALESCE(j.deep_score, j.score) DESC",
+             "posted": "j.posted_at DESC"}.get(sort, "COALESCE(j.deep_score, j.score) DESC")
+    return conn.execute(
+        f"""SELECT j.*, a.folder AS tailored_folder, a.approved, a.state AS app_state
+            FROM jobs j LEFT JOIN applications a ON a.job_id = j.id
+            WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?""",
+        (*args, limit),
+    ).fetchall()
+
+
+def counts(conn: sqlite3.Connection) -> dict:
+    row = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(score IS NOT NULL) AS scored,
+                  SUM(deep_score IS NOT NULL) AS deep,
+                  SUM(status='saved') AS saved,
+                  SUM(status='applied') AS applied
+           FROM jobs WHERE active=1"""
+    ).fetchone()
+    return {k: (row[k] or 0) for k in row.keys()}
+
+
+def set_approved(conn: sqlite3.Connection, job_id: str, approved: bool = True) -> None:
+    conn.execute("UPDATE applications SET approved=? WHERE job_id=?", (int(approved), job_id))
+    conn.commit()

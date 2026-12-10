@@ -97,7 +97,9 @@ Test: `python -m pytest -q`.
 - [ ] Step 1b: live-data check and calibration (above)
 - [ ] Step 2: more free sources: Adzuna, USAJobs, JobSpy (opt-in), dedupe the
       same job across sources (company + normalized title + location)
-- [ ] Step 3: local server + dashboard
+- [x] Step 3: local server + dashboard (`server.py`, templates in `jobhunt/web/`,
+      plain Jinja2 pages + a little vanilla JS, no HTMX/React build step;
+      `start.sh` / `start.bat` with --on-boot via launchd / Task Scheduler)
   - FastAPI app reusing `pipeline.py`; APScheduler runs fetch+score hourly
     inside the server (keeps going with the tab closed)
   - Dashboard (HTMX or React): first-run setup (upload resume, titles,

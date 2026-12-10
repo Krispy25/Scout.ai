@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}jobhunt{% endblock %}</title>
+<style>
+  :root { --bg:#fafaf9; --fg:#1c1917; --muted:#78716c; --line:#e7e5e4; --card:#fff;
+          --accent:#2563eb; --good:#15803d; --ok:#a16207; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1917; --fg:#f5f5f4; --muted:#a8a29e; --line:#44403c; --card:#292524;
+            --accent:#60a5fa; --good:#4ade80; --ok:#facc15; --bad:#f87171; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; gap:20px; align-items:center; padding:12px 24px; border-bottom:1px solid var(--line); background:var(--card); }
+  header a { color:var(--fg); text-decoration:none; font-weight:500; }
+  header .brand { font-weight:700; margin-right:8px; }
+  header .run { margin-left:auto; color:var(--muted); font-size:13px; display:flex; gap:10px; align-items:center; min-width:0; }
+  #run-text { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:560px; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 60px; }
+  a { color:var(--accent); }
+  h1 { font-size:22px; margin:8px 0 16px; } h2 { font-size:17px; margin:24px 0 8px; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:12px 0; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
+  tr:last-child td { border-bottom:none; }
+  .score { font-weight:700; font-variant-numeric:tabular-nums; }
+  .s-good { color:var(--good); } .s-ok { color:var(--ok); } .s-bad { color:var(--muted); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
+  .pill.saved { color:var(--accent); border-color:var(--accent); } .pill.applied { color:var(--good); border-color:var(--good); }
+  form.inline { display:inline; }
+  button, .btn { font:inherit; font-size:14px; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; text-decoration:none; display:inline-block; }
+  button.primary, .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  input[type=text], input[type=number], select, textarea { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  textarea { width:100%; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .msg { padding:10px 14px; border-radius:8px; background:var(--card); border:1px solid var(--accent); margin:8px 0 16px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; } @media (max-width:800px) { .grid2 { grid-template-columns:1fr; } }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; } .bar > i { display:block; height:100%; background:var(--accent); }
+  pre.desc { white-space:pre-wrap; font:inherit; margin:0; }
+  label.field { display:block; margin:10px 0 4px; font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">jobhunt</span>
+  <a href="/">Jobs</a>
+  <a href="/resume">Resume</a>
+  <a href="/setup">Settings</a>
+  <span class="run" id="run">
+    <span id="run-text" title="{{ state.last_message }}">{% if state.running %}Running…{% else %}{{ state.last_message }}{% endif %}</span>
+    <form class="inline" method="post" action="/run"><button>Run now</button></form>
+  </span>
+</header>
+<main>
+{% if message %}<div class="msg">{{ message }}</div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+<script>
+  // keep the run status fresh without reloading the page
+  async function poll() {
+    try {
+      const s = await (await fetch('/status')).json();
+      const t = s.running ? 'Running…' : (s.last_message + (s.next_run ? ' · next ' + s.next_run.slice(11) : ''));
+      const el = document.getElementById('run-text'); el.textContent = t; el.title = t;
+    } catch (e) {}
+  }
+  poll(); setInterval(poll, 10000);
+</script>
+</body>
+</html>

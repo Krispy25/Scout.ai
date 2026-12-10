@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% macro cls(s) %}{% if s >= 80 %}s-good{% elif s >= 60 %}s-ok{% else %}s-bad{% endif %}{% endmacro %}
+{% block body %}
+<h1>Best matches</h1>
+<p class="muted small">{{ counts.scored }} scored jobs · {{ counts.deep }} deep-scored · {{ counts.saved }} saved · {{ counts.applied }} applied</p>
+<form class="filters" method="get" action="/">
+  <input type="text" name="q" value="{{ f.q }}" placeholder="Search title, company, place">
+  <label>Min score <input type="number" name="min_score" value="{{ f.min_score|int }}" min="0" max="100" style="width:70px"></label>
+  <select name="status">
+    {% for v, l in [("", "All but hidden"), ("new", "New"), ("saved", "Saved"), ("applied", "Applied"), ("hidden", "Hidden")] %}
+    <option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="source">
+    {% for v, l in [("", "All sources"), ("greenhouse", "Greenhouse"), ("lever", "Lever"), ("ashby", "Ashby"), ("adzuna", "Adzuna"), ("usajobs", "USAJobs"), ("jobspy", "JobSpy")] %}
+    <option value="{{ v }}" {% if f.source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="sort">
+    {% for v, l in [("score", "Best score"), ("new", "Newest found"), ("posted", "Newest posted")] %}
+    <option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <label><input type="checkbox" name="remote" value="true" {% if f.remote %}checked{% endif %}> Remote only</label>
+  <button class="primary">Filter</button>
+</form>
+{% if not jobs %}
+<div class="card">No jobs match yet. The first run starts a few seconds after the server does; press <b>Run now</b> to start one.
+If it keeps finding nothing, check the company boards and titles in <a href="/setup">Settings</a>.</div>
+{% else %}
+<table>
+  <tr><th>Score</th><th>Job</th><th>Location</th><th>Found</th><th>Status</th><th></th></tr>
+  {% for j in jobs %}
+  {% set s = j.deep_score if j.deep_score is not none else j.score %}
+  <tr>
+    <td><span class="score {{ cls(s) }}">{{ s|round|int }}</span>
+      {% if j.deep_score is not none %}<div class="muted small">fast {{ j.score|round|int }}</div>{% endif %}</td>
+    <td><a href="/job/{{ j.id }}"><b>{{ j.title }}</b></a><div class="muted small">{{ j.company }} · {{ j.source }}
+      {% if j.details.missing_required %} · missing: {{ j.details.missing_required[:3]|join(", ") }}{% endif %}</div></td>
+    <td class="small">{{ j.location or "-" }}{% if j.remote %} <span class="pill">remote</span>{% endif %}</td>
+    <td class="small muted">{{ (j.first_seen or "")[:10] }}</td>
+    <td><span class="pill {{ j.status }}">{{ j.status }}</span>{% if j.tailored_folder %}<div class="small muted">tailored{% if j.approved %} ✓{% endif %}</div>{% endif %}</td>
+    <td style="white-space:nowrap">
+      {% for st, lab in [("saved", "Save"), ("hidden", "Hide")] %}{% if j.status != st %}
+      <form class="inline" method="post" action="/job/{{ j.id }}/status"><input type="hidden" name="status" value="{{ st }}"><input type="hidden" name="back" value="/?{{ request.query_params }}"><button>{{ lab }}</button></form>
+      {% endif %}{% endfor %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

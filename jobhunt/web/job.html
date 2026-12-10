@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} · jobhunt{% endblock %}
+{% macro bar(v) %}<div class="bar"><i style="width:{{ ((v or 0) * 100)|round|int }}%"></i></div>{% endmacro %}
+{% block body %}
+<p><a href="/">← All jobs</a></p>
+<h1>{{ job.title }}</h1>
+<p class="muted">{{ job.company }} · {{ job.location or "location not given" }}{% if job.remote %} · remote{% endif %} · <a href="{{ job.url }}" target="_blank" rel="noopener">posting</a>
+  {% if job.apply_url and job.apply_url != job.url %} · <a href="{{ job.apply_url }}" target="_blank" rel="noopener">apply page</a>{% endif %}</p>
+<p>
+  {% for st, lab in [("new", "New"), ("saved", "Save"), ("applied", "Mark applied"), ("hidden", "Hide")] %}
+  <form class="inline" method="post" action="/job/{{ job.id }}/status"><input type="hidden" name="status" value="{{ st }}"><input type="hidden" name="back" value="/job/{{ job.id }}"><button {% if job.status == st %}class="primary"{% endif %}>{{ lab }}</button></form>
+  {% endfor %}
+</p>
+
+<div class="grid2">
+  <div class="card">
+    <h2 style="margin-top:0">Fast score {{ job.score|round|int if job.score is not none else "-" }}</h2>
+    <p class="small">Meaning match ({{ details.semantic_backend }}) {{ bar(details.semantic) }}</p>
+    <p class="small">Skills match {% if details.skills is none %}<span class="muted">n/a</span>{% else %}{{ bar(details.skills) }}{% endif %}</p>
+    <p class="small">Fit checks {{ bar(details.fit) }}
+      <span class="muted">seniority {{ details.fit_parts.seniority if details.fit_parts }}, years {{ details.fit_parts.years if details.fit_parts }}, location {{ details.fit_parts.location if details.fit_parts }}; years asked: {{ details.years_required or "not stated" }}</span></p>
+    <p class="small"><b>Matched:</b> {{ (details.matched_skills or [])|join(", ") or "-" }}</p>
+    <p class="small"><b>Missing (required):</b> {{ (details.missing_required or [])|join(", ") or "-" }}</p>
+    <p class="small"><b>Missing (nice to have):</b> {{ (details.missing_other or [])|join(", ") or "-" }}</p>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Deep score {{ job.deep_score|round|int if job.deep_score is not none else "-" }}</h2>
+    {% if deep %}
+      <p>{{ deep.verdict }}</p>
+      {% for label in ["strengths", "gaps", "highlight"] %}{% if deep[label] %}
+      <p class="small"><b>{{ label|capitalize }}</b></p><ul class="small">{% for x in deep[label] %}<li>{{ x }}</li>{% endfor %}</ul>
+      {% endif %}{% endfor %}
+      <p class="muted small">{{ deep.model }}, on your computer</p>
+    {% else %}
+      <p class="muted">Only the top jobs get a deep score, and only when Ollama is running.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Tailored resume</h2>
+  {% if not tailored %}
+    <p class="muted">Reorders your bullets and skills for this job and, with the local model, rewords them. Nothing is invented: new skills and numbers are blocked.</p>
+    <form method="post" action="/job/{{ job.id }}/tailor"><button class="primary">Tailor my resume for this job</button>
+      <label class="small"><input type="checkbox" name="reword" value="false"> reorder only (faster, no model)</label></form>
+  {% else %}
+    <p>{% if tailored.approved %}<b class="s-good">Approved.</b>{% else %}<b>Review it below, edit anything, then approve.</b>{% endif %}
+      {% if tailored.has_pdf %}<a class="btn" href="/job/{{ job.id }}/file/resume.pdf">Open PDF</a>{% endif %}
+      <a class="btn" href="/job/{{ job.id }}/file/resume.tex">Download .tex</a>
+      <span class="muted small">{{ tailored.folder }}</span></p>
+    <details><summary>What changed</summary><pre class="desc small">{{ tailored.changes }}</pre></details>
+    <form method="post" action="/job/{{ job.id }}/edit">
+      <label class="field">Summary</label>
+      <textarea name="summary" rows="2">{{ tailored.resume.summary }}</textarea>
+      {% for s in tailored.resume.sections if s.kind == "entries" %}
+        <h2>{{ s.title }}</h2>
+        {% for e in s.entries %}
+          {% if e.heading %}<p class="small"><b>{{ e.heading }}</b></p>{% endif %}
+          {% for b in e.bullets %}<textarea name="bullet_{{ b.id }}" rows="2">{{ b.text }}</textarea>{% endfor %}
+        {% endfor %}
+      {% endfor %}
+      <p><button name="save" value="1">Save edits</button> <button class="primary" name="approve" value="1">Save and approve</button></p>
+    </form>
+    <form method="post" action="/job/{{ job.id }}/tailor"><button>Tailor again from scratch</button></form>
+  {% endif %}
+</div>
+
+<div class="card"><h2 style="margin-top:0">Posting</h2><pre class="desc">{{ job.description }}</pre></div>
+{% endblock %}
