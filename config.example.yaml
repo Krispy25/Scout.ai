@@ -75,4 +75,16 @@ deep:
   model: qwen2.5:7b
   top_n: 20
 
+tailor:
+  # Reword bullets and summary with the local model (reordering always happens).
+  # Rewrites that add a skill or number your resume doesn't have are blocked.
+  reword: true
+  # Leave empty to use the deep-score model
+  model:
+  # If your resume is a .tex file: keep your own template and only swap bullet text
+  keep_my_template: true
+
+# Tailored resumes go here, one folder per job
+output: applications
+
 ollama_url: http://localhost:11434

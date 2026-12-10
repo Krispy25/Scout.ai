@@ -7,6 +7,8 @@
   top [-n 20] [--new]  list the best matches (or the newest)
   show <id>          everything about one job and why it scored that way
   run [--every 60]   fetch + score + deep now, then repeat every N minutes
+  resume             turn your resume into resume.json (edit it if anything is off)
+  tailor <id>        tailor your resume for one job: resume.tex/.pdf + changes.md
 """
 
 from __future__ import annotations
@@ -98,6 +100,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run")
     p.add_argument("--every", type=int, default=0, help="minutes between runs (0 = once)")
     p.add_argument("--no-deep", action="store_true")
+    p = sub.add_parser("resume"); p.add_argument("--redo", action="store_true",
+                                                 help="re-parse even if resume.json exists")
+    p = sub.add_parser("tailor"); p.add_argument("id")
+    p.add_argument("--no-pdf", action="store_true"); p.add_argument("--no-reword", action="store_true")
     args = ap.parse_args(argv)
 
     logging.basicConfig(
@@ -137,6 +143,26 @@ def main(argv: list[str] | None = None) -> int:
             print("No job with that id.")
             return 1
         _print_job(row)
+    elif args.cmd == "resume":
+        path = pipeline.resume_json_path(cfg)
+        if args.redo and path.exists():
+            path.unlink()
+        data = pipeline.load_structured_resume(cfg)
+        nb = sum(len(e["bullets"]) for s in data["sections"] if s["kind"] == "entries" for e in s["entries"])
+        print(f"{path}: {data['name'] or '(no name found)'}, "
+              f"{len(data['sections'])} sections ({', '.join(s['title'] for s in data['sections'])}), {nb} bullets")
+        print("Open it and fix anything that looks wrong; tailoring starts from this file.")
+    elif args.cmd == "tailor":
+        if args.no_reword:
+            cfg.setdefault("tailor", {})["reword"] = False
+        made = pipeline.tailor_job(conn, cfg, args.id, ollama=ollama, pdf=not args.no_pdf)
+        res = made["result"]
+        print(f"Tailored resume in {made['folder']}")
+        print(f"  {len(res.changes)} changes, {len(res.rejected)} rewrites blocked"
+              + (f" (reworded by {res.reworded_by})" if res.reworded_by else " (reordered only)"))
+        print(f"  gaps (not added): {', '.join(res.gaps) or '-'}")
+        print(f"  review: {made['folder']}/changes.md")
+        print(f"  pdf: {made['pdf']}" if made["pdf"] else f"  pdf: not made. {made['pdf_problem'] or ''}")
     elif args.cmd == "run":
         do_deep = not args.no_deep and (cfg.get("deep") or {}).get("enabled", True)
         while True:

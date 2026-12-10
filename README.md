@@ -6,8 +6,8 @@ and shows you the best matches first.
 
 No accounts, no API keys, no server costs. Your resume never leaves your machine.
 
-> Status: step 1 of the plan (job feed + scoring). Resume tailoring, the
-> dashboard and form filling come next.
+> Status: job feed, scoring and resume tailoring work. The dashboard and form
+> filling come next.
 
 ## Quick start
 
@@ -34,6 +34,8 @@ python -m jobhunt run --every 60   # keep going every hour
 | `python -m jobhunt deep [-n 20]` | Careful score for the top N with a local model |
 | `python -m jobhunt top [-n 20] [--new]` | Best matches, or newest first |
 | `python -m jobhunt show <id>` | Why a job scored the way it did |
+| `python -m jobhunt resume` | Turn your resume into `resume.json` (check it once) |
+| `python -m jobhunt tailor <id> [--no-reword] [--no-pdf]` | Tailored resume for one job, in `applications/<company>-<title>/` |
 
 ## How scoring works
 
@@ -48,6 +50,26 @@ python -m jobhunt run --every 60   # keep going every hour
 **Pass 2, the shortlist only.** A local model reads your resume and each of the
 top 20 postings side by side and returns a score with strengths, gaps and what
 to highlight. Run `jobhunt show <id>` to see it.
+
+## Tailoring your resume
+
+`python -m jobhunt tailor <id>` makes a folder with `resume.tex`, `resume.pdf`,
+`changes.md` (every change, before and after) and the job posting.
+
+- **Reorder, always:** the bullets that fit the job move up inside each role,
+  the best-fitting projects go first, matching skills lead the skills list.
+  Roles stay in date order.
+- **Reword, with the local model:** the summary and bullets are rewritten in
+  the posting's language. Each rewrite is checked: it can't name a skill your
+  resume doesn't show, can't add a number, can't grow much longer. A rewrite
+  that fails is dropped and listed under "blocked" in `changes.md`.
+- **Gaps are listed, never added.**
+- The first run turns your resume into `resume.json`. Open it once and fix
+  anything the parser got wrong (a bullet in the wrong role, a missed heading).
+- If your resume is a `.tex` file, your own template is kept and only the
+  reworded bullet text is swapped in.
+- PDFs are built with [Tectonic](https://tectonic-typesetting.github.io)
+  (`brew install tectonic`); without it you get the `.tex` to compile anywhere.
 
 ## Optional: local AI (free)
 

@@ -66,6 +66,9 @@ jobhunt/
   deep.py      pass 2: local model returns JSON {score, verdict, strengths, gaps, highlight}
   llm.py       tiny Ollama client: available, has_model, embed, chat_json
   resume.py    load resume from .pdf / .tex / .md / .txt
+  resume_struct.py  resume text -> resume.json sections/bullets (step 4)
+  tailor.py    reorder + checked rewording for one job (step 4)
+  render.py    resume.json -> LaTeX -> PDF via Tectonic (step 4)
   pipeline.py  fetch -> score -> deep, used by the CLI (and the server next)
   cli.py       python -m jobhunt init|fetch|score|deep|top|show|run [--every 60]
 config.example.yaml   all settings, commented
@@ -103,12 +106,14 @@ Test: `python -m pytest -q`.
     status: new / saved / applied / hidden
   - `start.bat` / `start.sh`: create venv, install, check Ollama, pull models
     sized to RAM, start server, open browser; optional start-on-boot
-- [ ] Step 4: resume tailoring + PDF
-  - Parse the resume into structured sections (JSON) once
-  - Local model rewrites summary and bullets for one job; strict no-invention
-    rule; show a diff for the user to approve or edit
-  - Jinja2 LaTeX template compiled with Tectonic; keep the user's own
-    template if they upload a .tex
+- [x] Step 4: resume tailoring + PDF (CLI; approve/edit UI comes with the dashboard)
+  - `resume_struct.py` parses the resume into resume.json once (user can edit)
+  - `tailor.py`: reorder always; local model rewords; every rewrite checked
+    (no new skills, no new numbers, length cap), failures listed in changes.md
+  - `render.py`: Jinja2 LaTeX template (`templates/resume.tex.j2`), Tectonic
+    compile; a user's own .tex is kept and only bullet text swapped
+  - Not yet verified: a real Tectonic PDF build (its package download was
+    blocked where this was built) and rewording with a real qwen2.5 model
 - [ ] Step 5: form-filling agent (Greenhouse first, then Lever, Ashby)
   - Playwright reads fields; local model maps answers with sure / ask-me;
     attach PDF; highlight blanks; save the user's answers; stop before Submit

@@ -10,6 +10,10 @@ def _from_tex(src: str) -> str:
     src = re.sub(r"(?m)(?<!\\)%.*$", "", src)                 # comments
     body = src.split(r"\begin{document}", 1)[-1].split(r"\end{document}", 1)[0]
     body = re.sub(r"\\(?:href)\{[^}]*\}\{([^}]*)\}", r"\1", body)
+    # keep bullets and headings on their own lines so resume.json can find them
+    body = re.sub(r"\\(?:item|resumeItem)\b\s*", "\n- ", body)
+    body = re.sub(r"\\(?:begin|end)\{[^{}]*\}(?:\[[^\]]*\])?", "\n", body)
+    body = re.sub(r"\\(?:sub)*section\*?\{([^{}]*)\}", r"\n\1\n", body)
     for _ in range(3):  # unwrap \cmd{text} -> text, a few levels deep
         body = re.sub(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}", r" \1 ", body)
     body = re.sub(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?", " ", body)

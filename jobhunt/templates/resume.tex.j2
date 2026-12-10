@@ -1,0 +1,54 @@
+%% jobhunt default resume template (one page, plain and ATS-friendly).
+%% Jinja2 with LaTeX-safe delimiters (VAR and BLOCK commands).
+\documentclass[11pt,letterpaper]{article}
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}  % Tectonic and XeLaTeX: any Unicode in your resume just works
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[margin=0.6in]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\large\bfseries}{}{0em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries \VAR{name|tex}}\\[2pt]
+\BLOCK{for c in contact}\VAR{c|tex}\BLOCK{if not loop.last}\\\BLOCK{endif}
+\BLOCK{endfor}
+\end{center}
+\BLOCK{if summary}
+
+\section*{Summary}
+\VAR{summary|tex}
+\BLOCK{endif}
+\BLOCK{for s in sections}
+
+\section*{\VAR{s.title|tex}}
+\BLOCK{if s.kind == 'entries'}
+\BLOCK{for e in s.entries}
+\BLOCK{if e.heading}\textbf{\VAR{e.heading|tex}}\BLOCK{endif}
+\BLOCK{if e.bullets}
+\begin{itemize}
+\BLOCK{for b in e.bullets}  \item \VAR{b.text|tex}
+\BLOCK{endfor}\end{itemize}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{elif s.kind == 'skills'}
+\VAR{s['items']|join(', ')|tex}
+\BLOCK{else}
+\BLOCK{for l in s.lines}\VAR{l|tex}\BLOCK{if not loop.last}\\\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{document}

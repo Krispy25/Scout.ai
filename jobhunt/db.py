@@ -32,6 +32,17 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_score ON jobs(score DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_seen ON jobs(first_seen DESC);
+
+-- one row per job you tailored a resume for or applied to
+CREATE TABLE IF NOT EXISTS applications (
+    job_id        TEXT PRIMARY KEY REFERENCES jobs(id),
+    folder        TEXT,              -- where the tailored files are
+    tailored_at   TEXT,
+    approved      INTEGER DEFAULT 0, -- you reviewed the tailored resume
+    state         TEXT DEFAULT 'tailored',  -- tailored | queued | filled | submitted | failed
+    note          TEXT,
+    applied_at    TEXT
+);
 """
 
 
@@ -145,3 +156,25 @@ def get(conn: sqlite3.Connection, job_id: str) -> sqlite3.Row | None:
         ).fetchall()
         row = rows[0] if len(rows) == 1 else None
     return row
+
+
+def save_tailored(conn: sqlite3.Connection, job_id: str, folder: str) -> None:
+    conn.execute(
+        """INSERT INTO applications (job_id, folder, tailored_at, approved, state)
+           VALUES (?, ?, ?, 0, 'tailored')
+           ON CONFLICT(job_id) DO UPDATE SET folder=excluded.folder,
+               tailored_at=excluded.tailored_at, approved=0""",
+        (job_id, folder, _now()),
+    )
+    conn.commit()
+
+
+def application(conn: sqlite3.Connection, job_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM applications WHERE job_id=?", (job_id,)).fetchone()
+
+
+def set_status(conn: sqlite3.Connection, job_id: str, status: str) -> None:
+    if status not in ("new", "saved", "applied", "hidden"):
+        raise ValueError(f"unknown status {status!r}")
+    conn.execute("UPDATE jobs SET status=? WHERE id=?", (status, job_id))
+    conn.commit()

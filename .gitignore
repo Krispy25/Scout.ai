@@ -6,3 +6,6 @@ __pycache__/
 /config.yaml
 /jobs.db
 /resume.*
+/resume.json
+/applications/
+!tests/fixtures/sample_resume.txt
