@@ -46,8 +46,16 @@ Repo: `Krispy25/Scout.ai` on GitHub (renamed from Resume-Automation on 2026-12-1
   the user's machine.
 - **No Claude or API key needed.** All AI work uses a free local model through
   Ollama (`qwen2.5:7b` default, `qwen2.5:3b` for lighter laptops;
-  `nomic-embed-text` for embeddings). An MCP server for Claude users may be
-  added later as an optional extra, but the tool must never depend on it.
+  `nomic-embed-text` for embeddings). The tool must never depend on Claude.
+- **Swappable brain, optional Claude connection** (2026-12-10): `brain: ollama |
+  claude` in config. With `claude`, the MCP server (`mcp_server.py`) makes Claude
+  the brain: it saves careful reviews (stored as the deep score, model "claude")
+  and writes tailored wording, while Scout stays the hands (fetching, pass-1
+  scoring, checking rewrites with the same no-invention rules, PDFs, storage,
+  form filling). Scout skips its own pass 2 when brain is claude. Fetching and
+  pass-1 scoring always run locally. Form filling and Submit stay in the
+  dashboard (Claude gets the job's dashboard link); don't drive the browser
+  from the MCP server without asking the maintainer.
 - **Local server, not a desktop app or browser extension.** A FastAPI server
   runs in the background at localhost; the user opens the dashboard in Chrome.
   Started with a one-click script (`start.bat` / `start.sh`), optional
@@ -162,12 +170,20 @@ jobhunt/
   apply/       form filling: fields.py, answers.py, session.py (step 5)
   web/         Jinja2 templates (base, jobs = board, job, queue, resume, setup,
                icons) and static/ (app.css, app.js, fonts, favicon files)
+  mcp_tools.py   what Claude can do: refresh_jobs, search_jobs, get_job,
+               get_profile (bullets by id), save_review, set_job_status,
+               tailor_resume (Claude's rewrites -> tailor.apply_rewrites checks
+               -> PDF); one call at a time (lock)
+  mcp_server.py  optional MCP server over stdio exposing mcp_tools; works with
+               MCP Python SDK 2.x (MCPServer) and 1.x (FastMCP)
   cli.py       python -m jobhunt init|fetch|score|deep|top|show|run [--every 60]
+               | claude-setup (prints Claude Desktop / Claude Code settings)
 docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        92 pytest tests; network, Ollama and browsers are mocked
+tests/        99 pytest tests; network, Ollama and browsers are mocked;
+              test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
 
 Setup: `./init.sh` (Mac/Linux) or `init.bat` (Windows) installs everything
@@ -242,8 +258,10 @@ Test: `python -m pytest -q`.
     verified on live boards.
 - [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit
       (r/cscareerquestions, r/jobs), LinkedIn
-- [ ] Later, optional: MCP server exposing search_jobs, score_job,
-      tailor_resume, build_resume_pdf, autofill_application, list_applications
+- [x] Optional Claude connection (MCP server, `brain: claude`, `claude-setup`)
+  - Not yet tried in the maintainer's real Claude Desktop / Claude Code
+  - Later, if wanted: list_applications, and Claude answering ask-me fields
+    (the browser part stays in the dashboard)
 
 ## Open items (need a real computer or a decision)
 

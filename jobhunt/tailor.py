@@ -153,9 +153,7 @@ Return JSON:
 
 
 def reword(ollama, model: str, resume: dict, job: dict, extra=None) -> tuple[dict, list[Change], list[Change]]:
-    out = copy.deepcopy(resume)
     full_text = rs.to_text(resume)
-    resume_skills = sk.find_skills(full_text, extra)
     by_id = rs.bullets(resume)
     reply = ollama.chat_json(
         model,
@@ -169,10 +167,21 @@ def reword(ollama, model: str, resume: dict, job: dict, extra=None) -> tuple[dic
             bullets="\n".join(f"{k}: {v}" for k, v in by_id.items()),
         ),
     )
+    return apply_rewrites(resume, reply.get("summary"), reply.get("bullets"), extra)
+
+
+def apply_rewrites(resume: dict, summary, rewrites, extra=None) -> tuple[dict, list[Change], list[Change]]:
+    """Apply a proposed summary and {bullet id: new text}, keeping only rewrites
+    that pass the no-invention checks. Used for the local model's rewrites and for
+    rewrites Claude sends through the MCP server."""
+    out = copy.deepcopy(resume)
+    full_text = rs.to_text(resume)
+    resume_skills = sk.find_skills(full_text, extra)
+    by_id = rs.bullets(resume)
     changes: list[Change] = []
     rejected: list[Change] = []
 
-    new_summary = str(reply.get("summary") or "").strip()
+    new_summary = str(summary or "").strip()
     old_summary = resume.get("summary") or ""
     if new_summary and new_summary != old_summary:
         # a summary may only use facts and numbers from anywhere on the resume
@@ -184,7 +193,6 @@ def reword(ollama, model: str, resume: dict, job: dict, extra=None) -> tuple[dic
             out["summary"] = new_summary
             changes.append(Change("summary", old_summary, new_summary, "reworded for this job"))
 
-    rewrites = reply.get("bullets") or {}
     if not isinstance(rewrites, dict):
         rewrites = {}
     for s in out["sections"]:
@@ -204,13 +212,16 @@ def reword(ollama, model: str, resume: dict, job: dict, extra=None) -> tuple[dic
                     b["text"] = new
     unknown = set(rewrites) - set(by_id)
     if unknown:
-        log.info("model returned unknown bullet ids, ignored: %s", sorted(unknown))
+        log.info("rewrites for unknown bullet ids were ignored: %s", sorted(unknown))
     return out, changes, rejected
 
 
 # ---------- all together ----------
 
-def tailor(resume: dict, job: dict, ollama=None, model: str | None = None, extra=None) -> TailorResult:
+def tailor(resume: dict, job: dict, ollama=None, model: str | None = None, extra=None,
+           rewrites: dict | None = None, reworded_by: str = "claude") -> TailorResult:
+    """rewrites: {"summary": str, "bullets": {id: text}} written elsewhere (Claude through
+    MCP). When given, they're checked and used instead of asking the local model."""
     full_text = rs.to_text(resume)
     have = sk.find_skills(full_text, extra)
     units = sk.requirement_units(job["description"], extra)
@@ -221,7 +232,11 @@ def tailor(resume: dict, job: dict, ollama=None, model: str | None = None, extra
     current, changes = reorder(resume, job, extra)
     rejected: list[Change] = []
     used = None
-    if ollama is not None and model:
+    if rewrites is not None:
+        current, more, rejected = apply_rewrites(current, rewrites.get("summary"), rewrites.get("bullets"), extra)
+        changes += more
+        used = reworded_by
+    elif ollama is not None and model:
         try:
             if ollama.available() and ollama.has_model(model):
                 current, more, rejected = reword(ollama, model, current, job, extra)
@@ -238,7 +253,8 @@ def changes_markdown(result: TailorResult, job: dict) -> str:
     """A readable list of what changed, for review before sending."""
     lines = [f"# Tailored for {job['title']} at {job.get('company', '')}", ""]
     if result.reworded_by:
-        lines.append(f"Reworded by `{result.reworded_by}` (local). Every change below was checked "
+        who = "Claude" if result.reworded_by == "claude" else f"`{result.reworded_by}` (local)"
+        lines.append(f"Reworded by {who}. Every change below was checked "
                      "for new skills, new numbers and length.")
     else:
         lines.append("Reordered only (no local model was available to reword).")

@@ -92,8 +92,15 @@ scoring:
     # latex: []
     # sports analytics: ["sports analytics", "sports data"]
 
+# Who does the careful thinking:
+#   ollama = a free local model on this computer (default)
+#   claude = Claude, through Scout's optional MCP server (python -m jobhunt claude-setup).
+#            Scout then skips its own careful reviews; Claude saves reviews and
+#            writes tailored wording, which Scout still checks for anything invented.
+brain: ollama
+
 deep:
-  # Pass 2: a local model reads the top N jobs in full
+  # Pass 2: a local model reads the top N jobs in full (when brain is ollama)
   enabled: true
   model: qwen2.5:7b
   top_n: 20

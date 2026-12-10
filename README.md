@@ -111,6 +111,7 @@ what's waiting each morning (`python -m jobhunt summary` in a terminal).
 | `python -m jobhunt auto` | Run auto mode once (only if it's on) |
 | `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
 | `python -m jobhunt serve` | The dashboard |
+| `python -m jobhunt claude-setup` | Print the settings that connect Scout to Claude (optional) |
 
 ## How scoring works
 
@@ -153,6 +154,36 @@ Pass 1 works without it. For better meaning matches and the deep score:
 1. Install [Ollama](https://ollama.com)
 2. `ollama pull nomic-embed-text` (small, for embeddings)
 3. `ollama pull qwen2.5:7b` (about 5 GB, needs ~8 GB RAM; on lighter laptops use `qwen2.5:3b` and set `deep.model` in config)
+
+## Optional: use Scout from Claude
+
+Scout never needs Claude. If you do use Claude (Desktop or Claude Code), you can
+connect them so Claude does the careful thinking and Scout does the work on your
+computer. Then you can ask things like *"show my best new data jobs, review the
+top three and tailor my resume for the best one."*
+
+1. Set `brain: claude` in `config.yaml`, so Scout leaves careful reviews to Claude.
+2. In the Scout folder, run `.venv/bin/python -m jobhunt claude-setup`
+   (Windows: `.venv\Scripts\python -m jobhunt claude-setup`). It prints the
+   exact settings for Claude Desktop (Settings > Developer > Edit Config) and the
+   one-line command for Claude Code, with your paths filled in.
+3. Restart Claude Desktop. Scout shows up as a connector named "scout".
+
+What Claude can do with Scout:
+
+| Tool | What it does |
+| --- | --- |
+| `search_jobs` / `get_job` | Your matches and everything about one job |
+| `get_profile` | Your resume (every bullet by id) and job preferences |
+| `save_review` | Claude's careful review, which then ranks your board |
+| `tailor_resume` | Claude writes the wording; Scout checks every rewrite (no new skills, no new numbers), blocks anything invented, and builds the PDF |
+| `set_job_status` | Mark a job saved, applied or hidden |
+| `refresh_jobs` | Fetch and score new postings now |
+
+Filling and submitting applications stays in Scout's dashboard: Claude gives you
+the link to the job, and you press Submit yourself. Keep Scout running
+(`./start.sh`) so the job list stays fresh; Claude starts its own connection to
+Scout whenever Claude is open.
 
 ## Job sources
 

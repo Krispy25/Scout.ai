@@ -85,6 +85,8 @@ def score(conn, cfg: dict, resume: str, rescore_all: bool = False, ollama: Ollam
 def deep(conn, cfg: dict, resume: str, ollama: Ollama, top_n: int | None = None, on_job=None) -> tuple[int, str | None]:
     """Deep-score the shortlist. Returns (count, problem or None)."""
     dcfg = cfg.get("deep") or {}
+    if str(cfg.get("brain") or "ollama").lower() == "claude":
+        return 0, "Careful reviews come from Claude (brain: claude in settings), not the local model"
     model = dcfg.get("model", "qwen2.5:7b")
     n = top_n or int(dcfg.get("top_n", 20))
     if not ollama.available():
@@ -122,8 +124,12 @@ def load_structured_resume(cfg: dict) -> dict:
     return rs.load_or_create(load_resume(cfg["resume"]), resume_json_path(cfg))
 
 
-def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: bool = True) -> dict:
-    """Tailor your resume for one job and write the files. Returns what was made."""
+def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: bool = True,
+               rewrites: dict | None = None) -> dict:
+    """Tailor your resume for one job and write the files. Returns what was made.
+
+    rewrites: {"summary": ..., "bullets": {id: text}} from Claude (MCP); checked the
+    same way as the local model's, and used instead of it."""
     row = db.get(conn, job_id)
     if row is None:
         raise ValueError(f"No job with id {job_id}")
@@ -133,7 +139,8 @@ def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: 
     model = tcfg.get("model") or (cfg.get("deep") or {}).get("model", "qwen2.5:7b")
     extra = (cfg.get("scoring") or {}).get("extra_skills") or None
     use_model = ollama if tcfg.get("reword", True) else None
-    result = tailor.tailor(resume, job, ollama=use_model, model=model, extra=extra)
+    result = tailor.tailor(resume, job, ollama=None if rewrites is not None else use_model,
+                           model=model, extra=extra, rewrites=rewrites)
 
     out_root = Path(cfg.get("output") or Path(cfg["database"]).parent / "applications")
     folder = out_root / f"{_slug(job['company'], 20)}-{_slug(job['title'])}"

@@ -23,6 +23,7 @@ import logging
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
 from . import config, db, pipeline
 from .llm import Ollama
@@ -115,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-pdf", action="store_true"); p.add_argument("--no-reword", action="store_true")
     p = sub.add_parser("apply"); p.add_argument("id")
     sub.add_parser("auto"); sub.add_parser("summary")
+    sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
     args = ap.parse_args(argv)
@@ -128,6 +130,20 @@ def main(argv: list[str] | None = None) -> int:
         made = config.init(args.config)
         print(f"Created {args.config}. Edit it, put your resume next to it, then run: python -m jobhunt run"
               if made else f"{args.config} already exists.")
+        return 0
+
+    if args.cmd == "claude-setup":
+        cfg_path = str(Path(args.config).resolve())
+        repo = str(Path(__file__).resolve().parent.parent)
+        snippet = {"mcpServers": {"scout": {
+            "command": sys.executable, "args": ["-m", "jobhunt.mcp_server", "--config", cfg_path],
+            "env": {"PYTHONPATH": repo}}}}
+        print("Optional: let Claude use Scout. Set  brain: claude  in config.yaml first.\n")
+        print("Claude Desktop: Settings > Developer > Edit Config, then add this inside the file")
+        print("(merge with any mcpServers already there) and restart Claude:\n")
+        print(json.dumps(snippet, indent=2))
+        print("\nClaude Code: run this once:\n")
+        print(f'claude mcp add scout -e PYTHONPATH="{repo}" -- "{sys.executable}" -m jobhunt.mcp_server --config "{cfg_path}"')
         return 0
 
     if args.cmd == "serve":  # works before config.yaml exists: the dashboard sets it up
