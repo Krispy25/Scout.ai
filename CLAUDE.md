@@ -38,7 +38,8 @@ how the maintainer wants things done gets recorded here in the same commit.
 A free, open-source job-hunt assistant that runs entirely on the user's own
 computer. It pulls fresh jobs every hour, scores each one against the user's
 resume, tailors a resume for the job they pick, and fills in the application.
-Repo: `Krispy25/Scout.ai` on GitHub (renamed from Resume-Automation on 2026-12-10), MIT licensed.
+Repo: `Krispy25/scout-jobs` on GitHub (renamed from Resume-Automation, then
+Scout.ai, on 2026-12-10), MIT licensed.
 
 ## Decisions (don't reverse these without asking the maintainer)
 
@@ -100,17 +101,17 @@ Repo: `Krispy25/Scout.ai` on GitHub (renamed from Resume-Automation on 2026-12-1
   landing site in `docs/`, same poster board look and pennant logo, explaining
   Scout like the README, with screenshots and a "Star on GitHub" link (live star
   count via the GitHub API, hidden if unreachable). Default hosting is GitHub
-  Pages from main /docs -> krispy25.github.io/Scout.ai. `scout.github.io`
+  Pages from main /docs -> krispy25.github.io/scout-jobs. `scout.github.io`
   would need a GitHub account or org named "scout" (taken). Alternatives: a new
   free org name (e.g. `<name>.github.io`) or a custom domain. MIT license
   (2026-12-10, `LICENSE`). The repo is public and the site is live at
-  https://krispy25.github.io/Scout.ai/ (Pages from main /docs; the cloud
+  https://krispy25.github.io/scout-jobs/ (Pages from main /docs; the cloud
   proxy can't change repo settings or reach github.io, so check it from a real
-  browser). The repo was renamed to Scout.ai on 2026-12-10: GitHub redirects
-  the old repo links, but the Pages site moves to the new address and the old
-  /Resume-Automation/ site address stops working. The scout.ai domain is not
-  ours, so don't link it. History was squashed to one commit before going public. Scout runs on a computer only (Python +
-  Ollama), so the site makes no phone claims; the site itself stays responsive.
+  browser). The repo was renamed twice on 2026-12-10 (Resume-Automation ->
+  Scout.ai -> scout-jobs): GitHub redirects old repo links, but the Pages site
+  only lives at the current name, so old site addresses stop working. The
+  scout.ai domain is not ours, so don't link it. History was squashed to one
+  commit before going public. Scout runs on a computer only (Python + Ollama), so the site makes no phone claims; the site itself stays responsive.
   Everything pushed is public: keep personal data out of commits.
   Screenshots come from demo data (fake resume "Alex Rivera", made-up companies
   in cities across the US), never a real resume. Retake them after visible UI

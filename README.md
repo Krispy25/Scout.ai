@@ -7,7 +7,7 @@ from company career boards every hour, scores each one against your resume,
 and shows you the best matches first.
 
 No accounts, no API keys, no server costs. Your resume never leaves your machine.
-Free and open source (MIT). Website: https://krispy25.github.io/Scout.ai/
+Free and open source (MIT). Website: https://krispy25.github.io/scout-jobs/
 
 ![The board: every job ranked against your resume, from New to Applied](docs/assets/shots/board.png)
 
@@ -22,7 +22,7 @@ Free and open source (MIT). Website: https://krispy25.github.io/Scout.ai/
 ## Quick start
 
 ```bash
-git clone https://github.com/Krispy25/Scout.ai scout && cd scout
+git clone https://github.com/Krispy25/scout-jobs scout && cd scout
 ./init.sh      # one time: installs everything (Windows: init.bat)
 ./start.sh     # every time: starts Scout at http://localhost:8765 (Windows: start.bat)
 ```
