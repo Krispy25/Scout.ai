@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon, ring, avatar %}
+{% block title %}{{ job.title }} · Scout{% endblock %}
+{% macro meter(label, v, note="") %}
+<div class="meter"><div class="top"><span>{{ label }}</span><span class="muted">{% if v is none %}n/a{% else %}{{ (v * 100)|round|int }}%{% endif %}</span></div>
+<div class="track"><div class="fill" style="width: {{ ((v or 0) * 100)|round|int }}%"></div></div>
+{% if note %}<div class="hint">{{ note }}</div>{% endif %}</div>
+{% endmacro %}
+{% block body %}
+<a class="backlink" href="/">{{ icon("arrow-left") }} All matches</a>
+
+<section class="panel hero">
+  <div style="min-width:0">
+    <span class="kicker">{{ job.source }} · {{ (job.posted_at or job.first_seen)|ago }}{% if job.status != "new" %} · {{ job.status }}{% endif %}</span>
+    <h1>{{ job.title }}</h1>
+    <div class="co">{{ job.company|company }}</div>
+    <div class="meta">
+      <span class="chip">{{ icon("pin") }}{{ job.location or "Location not listed" }}</span>
+      {% if job.remote %}<span class="chip accent">{{ icon("globe") }}Remote</span>{% endif %}
+      {% if details.years_required %}<span class="chip">{{ details.years_required }}+ years asked</span>{% endif %}
+      {% if extra.salary_min %}<span class="chip good">${{ "{:,.0f}".format(extra.salary_min) }}{% if extra.salary_max and extra.salary_max != extra.salary_min %}–{{ "{:,.0f}".format(extra.salary_max) }}{% endif %}</span>{% endif %}
+      {% for o in extra.also_on or [] %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ icon("external") }}also on {{ o.source|capitalize }}</a>{% endfor %}
+    </div>
+    {% if extra.snippet %}<p class="hint">{{ icon("info") }} This site only shares a snippet of the posting, so the score is rougher. Open the original for the full text.</p>{% endif %}
+    {% if extra.manual_apply %}<p class="hint">{{ icon("info") }} Found on {{ (extra.site or "a job site")|capitalize }}. Scout won't apply here for you; use the application link.</p>{% endif %}
+  </div>
+  <div class="cta">
+    {% if extra.manual_apply %}
+    <a class="btn primary" href="{{ job.apply_url or job.url }}" target="_blank" rel="noopener">{{ icon("external") }} Open application</a>
+    {% else %}
+    <div style="display:flex;gap:6px">
+      <form method="post" action="/job/{{ job.id }}/apply" data-busy="Opening…"><button class="btn primary" title="Opens the form in a browser and fills what it can. You press Submit.">{{ icon("send") }} Fill application</button></form>
+      <a class="icon-btn" href="{{ job.apply_url or job.url }}" target="_blank" rel="noopener" title="Open the application yourself">{{ icon("external") }}</a>
+    </div>
+    {% endif %}
+    <form method="post" action="/job/{{ job.id }}/status" class="seg">
+      <input type="hidden" name="back" value="/job/{{ job.id }}">
+      {% for st, lab in [("new", "New"), ("saved", "Saved"), ("applied", "Applied"), ("hidden", "Hidden")] %}
+      <button name="status" value="{{ st }}" class="{% if job.status == st %}on{% endif %}">{{ lab }}</button>{% endfor %}
+    </form>
+  </div>
+</section>
+
+<div class="cols">
+  <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+    {% if applying and applying.state in ("opening", "waiting") %}
+    <section class="panel pad" style="border-color:var(--accent)">
+      <div class="section-title"><h2 style="display:flex;gap:8px;align-items:center"><span class="dot busy"></span> Application open in a browser window</h2></div>
+      <p style="margin:0 0 12px;color:var(--fg-2)">Scout filled <b>{{ applying.filled }}</b> fields. {% if applying.ask %}<b>{{ applying.ask|length }}</b> need you; they're outlined in the form.{% else %}Nothing needs you, but read it over.{% endif %} Press <b>Submit</b> in that window yourself, then come back here.</p>
+      {% if applying.captcha %}<div class="banner accent">{{ icon("alert") }} There's a CAPTCHA on the form. Solve it in the browser.</div>{% endif %}
+      {% if applying.ask %}<ul class="list bad">{% for a in applying.ask %}<li>{{ icon("alert") }}<span><b>{{ a.label }}</b>{% if a.required %} (required){% endif %}: <span class="muted">{{ a.reason }}</span></span></li>{% endfor %}</ul>{% endif %}
+      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+        <form method="post" action="/job/{{ job.id }}/apply/done"><input type="hidden" name="submitted" value="yes"><button class="btn primary">{{ icon("check") }} I submitted it</button></form>
+        <form method="post" action="/job/{{ job.id }}/apply/done"><input type="hidden" name="submitted" value="no"><button class="btn">Close without submitting</button></form>
+      </div>
+      <p class="hint">Either way, Scout reads the form back and remembers your answers for next time.</p>
+    </section>
+    {% elif applying and applying.state == "failed" %}
+    <div class="banner accent">{{ icon("alert") }} Couldn't open the application: {{ applying.error }}</div>
+    {% endif %}
+    <section class="panel pad">
+      <div class="section-title">
+        <h2>Tailored resume</h2>
+        {% if tailored %}
+        <div style="display:flex;gap:6px">
+          {% if tailored.has_pdf %}<a class="btn sm" href="/job/{{ job.id }}/file/resume.pdf" target="_blank">{{ icon("file") }} PDF</a>{% endif %}
+          <a class="btn sm" href="/job/{{ job.id }}/file/resume.tex">{{ icon("download") }} .tex</a>
+        </div>
+        {% endif %}
+      </div>
+      {% if not tailored %}
+        <div class="empty" style="padding:28px 12px">
+          <div class="art">{{ icon("sparkles") }}</div>
+          <h2>Make a version of your resume for this job</h2>
+          <p>Your most relevant bullets and skills move up. With Ollama running, they're also reworded in this posting's language. Nothing is invented: new skills and numbers are blocked.</p>
+          <form method="post" action="/job/{{ job.id }}/tailor" data-busy="Tailoring… (up to a minute)">
+            <button class="btn primary">{{ icon("sparkles") }} Tailor my resume for this job</button>
+            <div style="margin-top:12px"><label class="switch small"><input type="checkbox" name="reword" value="false"> Reorder only (fast, no AI)</label></div>
+          </form>
+        </div>
+      {% else %}
+        {% if tailored.approved %}
+          <div class="banner good">{{ icon("check") }} Approved. This is the version that goes with your application.</div>
+        {% else %}
+          <div class="banner accent">{{ icon("info") }} Review it below, edit anything, then approve.</div>
+        {% endif %}
+        {% if tailored.gaps %}
+          <div style="margin-bottom:14px"><div class="sub" style="margin-top:0">Asked for, not on your resume (not added)</div>
+          <div class="gaps">{% for g in tailored.gaps %}<span class="chip bad">{{ g }}</span>{% endfor %}</div></div>
+        {% endif %}
+        <form method="post" action="/job/{{ job.id }}/edit">
+          <label class="lbl">Summary</label>
+          <textarea class="grow" name="summary" rows="2" placeholder="No summary">{{ tailored.resume.summary }}</textarea>
+          {% for s in tailored.resume.sections if s.kind == "entries" %}
+            <div class="sub" style="margin-top:24px">{{ s.title }}</div>
+            {% for e in s.entries %}
+            <div class="role">
+              {% if e.heading %}<h3>{{ e.heading }}</h3>{% endif %}
+              {% for b in e.bullets %}
+                {% set before = tailored.original.get(b.id) %}
+                <div class="bullet {% if before and before != b.text %}changed{% endif %}">
+                  <textarea class="grow" name="bullet_{{ b.id }}" rows="1">{{ b.text }}</textarea>
+                  {% if before and before != b.text %}<span class="chip accent badge">{{ icon("sparkles") }}reworded</span>
+                  <div class="was">{{ before }}</div>{% endif %}
+                </div>
+              {% endfor %}
+            </div>
+            {% endfor %}
+          {% endfor %}
+          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+            <button class="btn primary" name="approve" value="1">{{ icon("check") }} Save and approve</button>
+            <button class="btn" name="save" value="1">Save edits</button>
+          </div>
+        </form>
+        <details class="adv" style="margin-top:18px"><summary>{{ icon("layers") }} Everything that changed</summary>
+          <pre class="desc small" style="margin-top:10px">{{ tailored.changes }}</pre></details>
+        <form method="post" action="/job/{{ job.id }}/tailor" data-busy="Tailoring…" style="margin-top:10px">
+          <button class="btn ghost sm">{{ icon("refresh") }} Tailor again from scratch</button></form>
+      {% endif %}
+    </section>
+
+    <section class="panel pad">
+      <div class="section-title"><h2>The posting</h2><a class="btn ghost sm" href="{{ job.url }}" target="_blank" rel="noopener">{{ icon("external") }} Original</a></div>
+      <div class="desc" id="desc">{{ job.description|tidy }}</div>
+      {% if (job.description or "")|length > 1800 %}<button class="btn ghost sm" style="margin-top:10px" data-expand="#desc">Show full posting</button>{% endif %}
+    </section>
+  </div>
+
+  <aside class="sticky">
+    <section class="panel verdict">
+      {% set s = job.deep_score if job.deep_score is not none else job.score %}
+      <span class="kicker">Match score</span>
+      <div style="margin-top:10px">{{ ring(s, "lg") }}</div>
+      <h2>{% if s is none %}Not scored yet{% elif s >= 80 %}Strong match{% elif s >= 60 %}Worth a look{% else %}A stretch{% endif %}</h2>
+      <p class="muted small" style="margin:4px 0 0">{% if job.deep_score is not none %}Read in full by {{ deep.model }} · fast score {{ job.score|round|int }}{% else %}Fast score. The top jobs also get a full read by your local model.{% endif %}</p>
+    </section>
+    {% if deep %}
+    <section class="panel pad">
+      <span class="kicker">The full read</span>
+      <p style="margin:10px 0 0;font-weight:650;font-size:16px;line-height:1.45">{{ deep.verdict }}</p>
+      {% if deep.strengths %}<div class="sub">Strengths</div>
+        <ul class="list good">{% for x in deep.strengths %}<li>{{ icon("check") }}<span>{{ x }}</span></li>{% endfor %}</ul>{% endif %}
+      {% if deep.gaps %}<div class="sub">Gaps</div>
+        <ul class="list bad">{% for x in deep.gaps %}<li>{{ icon("x") }}<span>{{ x }}</span></li>{% endfor %}</ul>{% endif %}
+      {% if deep.highlight %}<div class="sub">Highlight</div>
+        <ul class="list accent">{% for x in deep.highlight %}<li>{{ icon("target") }}<span>{{ x }}</span></li>{% endfor %}</ul>{% endif %}
+    </section>
+    {% endif %}
+    <section class="panel pad">
+      <span class="kicker">How it adds up</span>
+      {{ meter("Meaning match", details.semantic, "How close the posting and your resume are overall (" ~ (details.semantic_backend or "-") ~ ")") }}
+      {{ meter("Skills match", details.skills, "Required skills count double") }}
+      {{ meter("Fit checks", details.fit, "Seniority, years asked and location") }}
+      {% if details.matched_skills %}<div class="sub">You have</div>
+        <div class="gaps">{% for x in details.matched_skills %}<span class="chip good">{{ x }}</span>{% endfor %}</div>{% endif %}
+      {% if details.missing_required %}<div class="sub">Missing, required</div>
+        <div class="gaps">{% for x in details.missing_required %}<span class="chip bad">{{ x }}</span>{% endfor %}</div>{% endif %}
+      {% if details.missing_other %}<div class="sub">Missing, nice to have</div>
+        <div class="gaps">{% for x in details.missing_other %}<span class="chip warn">{{ x }}</span>{% endfor %}</div>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Resume · Scout{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div><span class="kicker">{{ today }}</span><h1>Your <em>resume</em></h1><p>Keep every version here and pick the one Scout uses. Below is how Scout read it; tailoring starts from this, so fix anything that looks off.</p></div>
+  <form method="post" action="/resume"><input type="hidden" name="resume_json" value="{}">
+    <button class="btn" name="action" value="reparse" title="Throws away edits made here">{{ icon("refresh") }} Re-read resume file</button></form>
+</div>
+<section class="versions" aria-label="Your resume versions">
+  {% for v in versions %}
+  <div class="panel version {% if v.active %}active{% endif %}">
+    <div class="vtop"><span class="vicon">{{ "%02d"|format(loop.index) }}</span><span class="chip {% if v.active %}accent{% endif %}">{{ "In use" if v.active else v.kind|upper }}</span></div>
+    <div class="vname" title="{{ v.name }}">{{ v.name }}</div>
+    <div class="muted small">{{ v.kind|upper }} · {{ v.size_kb }} KB · added {{ v.added|ago }}</div>
+    {% if not v.active %}
+    <div class="vact">
+      <form method="post" action="/resume/use"><input type="hidden" name="path" value="{{ v.path }}"><button class="btn sm">{{ icon("check") }} Use this one</button></form>
+      {% if v.path.startswith("resumes/") %}<form method="post" action="/resume/remove"><input type="hidden" name="path" value="{{ v.path }}"><button class="btn sm ghost" title="Remove from the list" aria-label="Remove {{ v.name }}">{{ icon("trash") }}</button></form>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <button type="button" class="version add-card" data-upload-resume data-drop-resume>
+    <span class="plus">{{ icon("plus") }}</span>
+    <b>Add a resume</b>
+    <span class="muted small">Click or drop a PDF, .tex, .md or .txt</span>
+  </button>
+</section>
+
+<div class="cols">
+  <div class="paper">
+    <div class="name">{{ resume.name or "(no name found)" }}</div>
+    <div class="contact">{{ resume.contact|join(" · ") }}</div>
+    {% if resume.summary %}<h3>Summary</h3><p style="margin:0;font-size:13.5px;color:var(--fg-2)">{{ resume.summary }}</p>{% endif %}
+    {% for s in resume.sections %}
+      <h3>{{ s.title }}</h3>
+      {% if s.kind == "entries" %}
+        {% for e in s.entries %}{% if e.heading %}<div class="entry">{{ e.heading }}</div>{% endif %}
+        <ul>{% for b in e.bullets %}<li>{{ b.text }}</li>{% endfor %}</ul>{% endfor %}
+      {% elif s.kind == "skills" %}
+        <div class="gaps">{% for it in s["items"] %}<span class="chip">{{ it }}</span>{% endfor %}</div>
+      {% else %}
+        {% for l in s.lines %}<div style="font-size:13.5px;color:var(--fg-2)">{{ l }}</div>{% endfor %}
+      {% endif %}
+    {% endfor %}
+  </div>
+  <aside class="sticky">
+    <section class="panel pad">
+      <span class="kicker">Check</span><h2 style="margin-top:6px">Looks <em>right?</em></h2>
+      {% set nb = namespace(n=0) %}{% for s in resume.sections if s.kind == "entries" %}{% for e in s.entries %}{% set nb.n = nb.n + e.bullets|length %}{% endfor %}{% endfor %}
+      <ul class="list good" style="margin-top:12px">
+        <li>{{ icon("check") }}<span>{{ resume.sections|length }} sections</span></li>
+        <li>{{ icon("check") }}<span>{{ nb.n }} bullets that can be tailored</span></li>
+        <li>{{ icon(resume.name and "check" or "alert") }}<span>{{ "Name found" if resume.name else "No name found" }}</span></li>
+      </ul>
+      <p class="hint">Common fixes: a bullet under the wrong role, a heading that wasn't spotted, or skills split oddly. Edit them in the advanced editor below.</p>
+    </section>
+    <section class="panel pad">
+      <details class="adv" {% if message and "valid" in message %}open{% endif %}><summary>{{ icon("code") }} Advanced: edit as JSON</summary>
+        <form method="post" action="/resume" style="margin-top:12px">
+          <textarea class="mono" name="resume_json" rows="18" spellcheck="false">{{ resume_json }}</textarea>
+          <button class="btn primary sm" name="action" value="save" style="margin-top:10px">Save</button>
+          <p class="hint">Saved to <code class="mono">{{ path }}</code></p>
+        </form>
+      </details>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,319 @@
+"""Open the application in a real browser, fill it, and stop before Submit.
+
+Fields jobhunt is sure about are filled. Fields that need you are filled with
+a guess when there is one and outlined in amber (red if required and empty),
+with a note. You check the form, fix anything, and press Submit yourself.
+When you're done, jobhunt reads the form back and remembers your answers for
+next time.
+
+Playwright's sync API has to stay on one thread, so each session runs in its
+own thread and takes commands through a queue.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import re
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .answers import Answer, SavedAnswers, decide, norm
+from .fields import Field, has_captcha, read_fields
+
+log = logging.getLogger(__name__)
+
+HIGHLIGHT_JS = r"""
+([items]) => {
+  const css = document.getElementById('jh-style') || Object.assign(document.createElement('style'), {id: 'jh-style'});
+  css.textContent = `
+    .jh-ask { outline: 3px solid #f59e0b !important; outline-offset: 2px; border-radius: 4px; }
+    .jh-need { outline: 3px solid #ef4444 !important; outline-offset: 2px; border-radius: 4px; }
+    .jh-sure { box-shadow: 0 0 0 2px rgba(16,185,129,.55) !important; border-radius: 4px; }
+    .jh-note { display: block; font: 600 12px/1.4 system-ui, sans-serif; color: #92400e; background: #fef3c7;
+               border-radius: 6px; padding: 3px 8px; margin: 4px 0; width: fit-content; }
+    .jh-note.need { color: #991b1b; background: #fee2e2; }
+    #jh-bar { position: fixed; z-index: 2147483647; left: 50%; bottom: 18px; transform: translateX(-50%);
+              font: 600 13px/1.4 system-ui, sans-serif; background: #111827; color: #fff; padding: 10px 16px;
+              border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    #jh-bar b { color: #a5b4fc; }`;
+  document.head.appendChild(css);
+  document.querySelectorAll('.jh-note').forEach(n => n.remove());
+  for (const it of items) {
+    const els = document.querySelectorAll(`[data-jh-id="${it.jh}"]`);
+    els.forEach(el => el.classList.remove('jh-ask', 'jh-need', 'jh-sure'));
+    const target = els[els.length - 1];
+    if (!target) continue;
+    const box = it.type === 'radio' || it.type === 'checkboxes' ? (target.closest('fieldset') || target.parentElement) : target;
+    box.classList.add(it.status === 'sure' ? 'jh-sure' : (it.empty && it.required ? 'jh-need' : 'jh-ask'));
+    if (it.status !== 'sure') {
+      const note = document.createElement('span');
+      note.className = 'jh-note' + (it.empty && it.required ? ' need' : '');
+      note.textContent = 'jobhunt: ' + it.note;
+      (box.parentElement || box).insertBefore(note, box.nextSibling);
+    }
+  }
+}
+"""
+
+BAR_JS = r"""
+([sure, ask]) => {
+  let bar = document.getElementById('jh-bar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'jh-bar'; document.body.appendChild(bar); }
+  bar.innerHTML = `jobhunt filled <b>${sure}</b> fields · <b>${ask}</b> need you (outlined) · check everything, then press Submit yourself`;
+}
+"""
+
+
+@dataclass
+class FillReport:
+    url: str
+    filled: int = 0
+    ask: list[dict] = field(default_factory=list)       # {label, reason, required}
+    sensitive: list[str] = field(default_factory=list)  # kinds present on the form
+    captcha: bool = False
+    error: str | None = None
+    learned: int = 0
+    answers: list[Answer] = field(default_factory=list)
+
+    @property
+    def all_sure(self) -> bool:
+        return not self.ask and self.filled > 0
+
+
+def _frame(page, f: Field):
+    return page.frames[f.frame] if f.frame < len(page.frames) else page.main_frame
+
+
+def fill_one(page, a: Answer) -> bool:
+    """Put one answer into the page. Returns True if something was filled."""
+    f, v = a.field, a.value
+    if v in (None, "", []):
+        return False
+    fr = _frame(page, f)
+    loc = fr.locator(f.selector)
+    try:
+        if f.type == "file":
+            if not Path(str(v)).exists():
+                return False
+            loc.first.set_input_files(str(v))
+        elif f.type == "select":
+            loc.first.select_option(label=str(v))
+        elif f.type == "radio":
+            for i in range(loc.count()):
+                el = loc.nth(i)
+                lab = el.evaluate("e => (e.labels && e.labels[0] ? e.labels[0].innerText : e.closest('label')?.innerText || e.value)")
+                if norm(lab) == norm(str(v)) or norm(el.get_attribute("value") or "") == norm(str(v)):
+                    el.check()
+                    break
+            else:
+                return False
+        elif f.type == "checkboxes":
+            wanted = {norm(x) for x in (v if isinstance(v, list) else str(v).split(";"))}
+            for i in range(loc.count()):
+                el = loc.nth(i)
+                lab = el.evaluate("e => (e.labels && e.labels[0] ? e.labels[0].innerText : e.closest('label')?.innerText || e.value)")
+                if norm(lab) in wanted:
+                    el.check()
+        elif f.type == "checkbox":
+            if str(v).lower() in ("yes", "true", "1", "on"):
+                loc.first.check()
+        elif f.type == "combobox":  # React-style dropdowns (newer Greenhouse boards)
+            loc.first.click()
+            loc.first.fill(str(v))
+            page.keyboard.press("Enter")
+        else:
+            loc.first.fill(str(v))
+        return True
+    except Exception as e:  # one stubborn field shouldn't stop the rest
+        log.info("couldn't fill %r: %s", f.label, e)
+        return False
+
+
+def fill_page(page, answers: list[Answer], highlight: bool = True) -> FillReport:
+    rep = FillReport(url=page.url, answers=answers)
+    items = []
+    for a in answers:
+        ok = fill_one(page, a)
+        if a.sensitive and a.sensitive not in rep.sensitive:
+            rep.sensitive.append(a.sensitive)
+        if a.sure and ok:
+            rep.filled += 1
+            status = "sure"
+        else:
+            if a.sure and not ok:
+                a.status, a.note = "ask", a.note or "couldn't fill this automatically"
+            reason = a.note or ("guess, check it" if ok else "needs your answer")
+            rep.ask.append({"label": a.field.label, "reason": reason, "required": a.field.required})
+            status = "ask"
+        items.append({"jh": a.field.jh, "frame": a.field.frame, "type": a.field.type, "status": status,
+                      "required": a.field.required, "empty": not ok,
+                      "note": (a.note or ("check this guess" if ok else "needs your answer"))})
+    rep.captcha = has_captcha(page)
+    if highlight:
+        for i, fr in enumerate(page.frames):
+            mine = [x for x in items if x["frame"] == i]
+            if mine:
+                try:
+                    fr.evaluate(HIGHLIGHT_JS, [mine])
+                except Exception:
+                    pass
+        try:
+            page.evaluate(BAR_JS, [rep.filled, len(rep.ask)])
+        except Exception:
+            pass
+    return rep
+
+
+def learn(page, answers: list[Answer], saved: SavedAnswers) -> int:
+    """Read the form back; remember what you typed or changed."""
+    now = {(f.frame, f.jh): f for f in read_fields(page)}
+    learned = 0
+    for a in answers:
+        f = now.get((a.field.frame, a.field.jh))
+        if f is None or f.type == "file" or a.sensitive == "legal":
+            continue
+        val = f.value.strip() if isinstance(f.value, str) else f.value
+        if val and val != (a.value if isinstance(a.value, str) else None):
+            saved.set(a.field.label, val)
+            learned += 1
+    if learned:
+        saved.save()
+    return learned
+
+
+def open_application(page, url: str) -> None:
+    page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=8000)
+    except Exception:
+        pass
+    # Greenhouse job pages put the form under an "Apply" button or #app
+    for text in ("Apply for this job", "Apply now", "Apply"):
+        try:
+            btn = page.get_by_role("button", name=text, exact=False).first
+            if btn.is_visible(timeout=500) and not page.locator("input[type=email]").count():
+                btn.click()
+                page.wait_for_timeout(1200)
+                break
+        except Exception:
+            continue
+
+
+class ApplySession(threading.Thread):
+    """One open application. start() opens and fills; finish() learns and closes."""
+
+    def __init__(self, url: str, app: dict, saved_path: str | Path, *, resume_pdf: str | None = None,
+                 job: dict | None = None, resume_text: str = "", ollama=None, model: str | None = None,
+                 headless: bool = False, profile_dir: str | Path | None = None, browser_channel: str = "chrome"):
+        super().__init__(daemon=True)
+        self.url, self.app, self.saved = url, app, SavedAnswers(saved_path)
+        self.kw = dict(resume_pdf=resume_pdf, job=job, resume_text=resume_text, ollama=ollama, model=model)
+        self.headless, self.profile_dir, self.channel = headless, profile_dir, browser_channel
+        self.commands: queue.Queue = queue.Queue()
+        self.ready = threading.Event()
+        self.done = threading.Event()
+        self.report: FillReport | None = None
+        self.state = "opening"   # opening | waiting | closed | failed
+        self.submit_clicked = False
+
+    def finish(self, submit: bool = False, timeout: float = 60) -> FillReport | None:
+        """Learn your answers and close the browser. submit=True clicks Submit first (auto mode only)."""
+        self.commands.put(("finish", submit))
+        self.done.wait(timeout)
+        return self.report
+
+    def _launch(self, p):
+        args = ["--no-sandbox"] if self.headless else []
+        kwargs = dict(headless=self.headless, args=args, no_viewport=not self.headless)
+        last: Exception | None = None
+        for channel in (self.channel, None):
+            try:
+                if self.profile_dir:
+                    ctx = p.chromium.launch_persistent_context(str(self.profile_dir), channel=channel, **kwargs)
+                    return ctx, (ctx.pages[0] if ctx.pages else ctx.new_page())
+                browser = p.chromium.launch(channel=channel, headless=self.headless, args=args)
+                ctx = browser.new_context()
+                return ctx, ctx.new_page()
+            except Exception as e:
+                last = e
+                continue
+        raise RuntimeError(f"Couldn't open a browser ({last}). Install Chrome, or run: python -m playwright install chromium")
+
+    def run(self) -> None:
+        from playwright.sync_api import sync_playwright
+
+        try:
+            with sync_playwright() as p:
+                ctx, page = self._launch(p)
+                try:
+                    open_application(page, self.url)
+                    fields = read_fields(page)
+                    answers = decide(fields, self.app, self.saved, **self.kw)
+                    self.report = fill_page(page, answers)
+                    self.state = "waiting"
+                    self.ready.set()
+                    while True:
+                        try:
+                            cmd, arg = self.commands.get(timeout=1)
+                        except queue.Empty:
+                            if not ctx.pages:       # you closed the window
+                                break
+                            continue
+                        if cmd == "finish":
+                            if ctx.pages:
+                                self.report.learned = learn(page, answers, self.saved)
+                                if arg:
+                                    self.submit_clicked = click_submit(page)
+                            break
+                finally:
+                    try:
+                        ctx.close()
+                    except Exception:
+                        pass
+            self.state = "closed"
+        except Exception as e:
+            log.exception("apply session failed")
+            self.report = self.report or FillReport(url=self.url)
+            self.report.error = str(e)
+            self.state = "failed"
+        finally:
+            self.ready.set()
+            self.done.set()
+
+
+CONFIRM = re.compile(r"(?i)thank(s| you) for (applying|your (application|interest))|application (has been )?"
+                     r"(submitted|received)|we('|’)ve received your application|successfully submitted")
+
+
+def click_submit(page) -> bool:
+    """Only auto mode calls this, after every rule passed. True if the page then
+    shows a confirmation, or the form went away."""
+    clicked = False
+    for name in ("Submit application", "Submit Application", "Submit"):
+        try:
+            btn = page.get_by_role("button", name=name, exact=False).first
+            if btn.is_visible(timeout=1000):
+                btn.click()
+                clicked = True
+                break
+        except Exception:
+            continue
+    if not clicked:
+        try:
+            page.locator("input[type=submit], button[type=submit]").first.click(timeout=2000)
+            clicked = True
+        except Exception:
+            return False
+    page.wait_for_timeout(4000)
+    try:
+        body = page.inner_text("body", timeout=3000)
+    except Exception:
+        body = ""
+    if CONFIRM.search(body):
+        return True
+    try:  # the form disappeared or reset
+        return page.locator("[data-jh-id]").count() == 0
+    except Exception:
+        return False

@@ -1,0 +1,75 @@
+{% from "icons.html" import icon, logo %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#111111">
+<title>{% block title %}Scout{% endblock %}</title>
+<link rel="icon" href="/static/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/static/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=2">
+<link rel="stylesheet" href="/static/app.css?v=9">
+</head>
+<body data-job="{{ job.id if job is defined and job else '' }}">
+<div class="shell">
+  <header class="mast">
+    <div class="mast-in">
+      <a class="wordmark" href="/" aria-label="Scout home">{{ logo("mark") }}Scout</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/" class="{% if nav in ('jobs', 'saved', 'applied') %}on{% endif %}">Board <span class="count">{{ side.scored }}</span></a>
+        <a href="/queue" class="{% if nav == 'queue' %}on{% endif %}">To do <span class="count {% if side.queue %}hot{% endif %}">{{ side.queue }}</span></a>
+        <a href="/resume" class="{% if nav == 'resume' %}on{% endif %}">Resume</a>
+        <a href="/setup" class="{% if nav == 'setup' %}on{% endif %}">Settings</a>
+      </nav>
+      <div class="runbox">
+        <div class="txt">
+          <div class="row"><span id="run-dot" class="dot {% if state.running %}busy{% endif %}"></span><span id="run-title">{% if state.running %}Scouting…{% elif state.last_run %}Up to date{% else %}First sweep soon{% endif %}</span></div>
+          <p id="run-text" title="{{ state.last_message }}">{{ state.last_message }}</p>
+        </div>
+        <form method="post" action="/run"><button class="btn" title="Look for new jobs now">Sweep now</button></form>
+        <button type="button" class="btn dark" data-upload-resume title="Upload a new resume and switch to it">{{ icon("plus") }} Add resume</button>
+      </div>
+    </div>
+  </header>
+  <main class="main">
+    {% block body %}{% endblock %}
+  </main>
+  <footer class="foot kicker"><span>Scout · runs on this computer, nothing leaves it</span><span>{{ side.scored }} jobs on file · {{ side.applied }} applied</span></footer>
+</div>
+<form id="resume-upload" method="post" action="/resume/upload" enctype="multipart/form-data" hidden>
+  <input type="file" name="resume_file" accept=".pdf,.tex,.md,.txt"><input type="hidden" name="back" value="/resume">
+</form>
+{% if message %}<div class="toast" role="status">{{ icon("info") }}<span>{{ message }}</span></div>{% endif %}
+<button type="button" class="ask-fab" data-ask-open aria-controls="ask" aria-expanded="false">{{ logo("fab-mark") }} Ask Scout</button>
+<aside id="ask" class="ask" aria-label="Ask Scout" hidden>
+  <div class="ask-head">
+    {{ logo("head-mark") }}
+    <div><b>Ask Scout</b><span class="kicker">Local AI · nothing leaves this computer</span></div>
+    <button type="button" class="icon-btn" data-ask-clear title="Start over" aria-label="Start a new conversation">{{ icon("refresh") }}</button>
+    <button type="button" class="icon-btn" data-ask-close aria-label="Close Ask Scout">{{ icon("x") }}</button>
+  </div>
+  <div class="ask-log" id="ask-log" aria-live="polite">
+    <div class="msg bot"><p>Ask me about your jobs, your resume or how Scout works. I can also do things for you, like saving a job, tailoring your resume or changing what Scout looks for. Nothing changes until you press Confirm.</p></div>
+  </div>
+  <div class="ask-suggest">
+    {% if job is defined and job %}
+    <button type="button" data-ask="Am I a good fit for this job? Be honest.">Am I a good fit?</button>
+    <button type="button" data-ask="What does this job ask for that my resume doesn't show?">What's missing?</button>
+    <button type="button" data-ask="Tailor my resume for this job.">Tailor for this job</button>
+    {% else %}
+    <button type="button" data-ask="Which three jobs fit me best, and why?">Best fits for me?</button>
+    <button type="button" data-ask="Show me only remote jobs that score 70 or more.">Remote, 70+</button>
+    <button type="button" data-ask="Why am I only seeing these kinds of jobs?">Why these jobs?</button>
+    {% endif %}
+  </div>
+  <form class="ask-form" id="ask-form">
+    <label for="ask-input" class="sr">Message</label>
+    <textarea id="ask-input" name="message" rows="2" placeholder="Ask anything, or tell Scout what to change"></textarea>
+    <button class="btn primary" aria-label="Send">{{ icon("send") }}</button>
+  </form>
+</aside>
+<script src="/static/app.js?v=7"></script>
+</body>
+</html>

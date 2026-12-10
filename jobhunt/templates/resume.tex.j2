@@ -1,0 +1,61 @@
+%% jobhunt default resume template: one page, clean, ATS-friendly (real text, no tables or images).
+%% Jinja2 with LaTeX-safe delimiters (VAR and BLOCK commands).
+\documentclass[11pt,letterpaper]{article}
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[margin=0.55in,top=0.45in,bottom=0.45in]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\raggedright
+\definecolor{rule}{gray}{0.35}
+\titleformat{\section}{\scshape\large\bfseries}{}{0em}{}[\color{rule}\titlerule]
+\titlespacing*{\section}{0pt}{9pt}{5pt}
+\setlist[itemize]{leftmargin=1.1em,itemsep=1.5pt,topsep=2pt,parsep=0pt,label=\textbullet}
+\newcommand{\entry}[4]{%
+  \textbf{#1}\hfill #2\\
+  \ifx&#3&\else{\itshape\small #3}\hfill{\itshape\small #4}\\[-1pt]\fi}
+
+\begin{document}
+
+\begin{center}
+{\Huge\scshape \VAR{name|tex}}\\[4pt]
+\small \BLOCK{for c in contact}\VAR{c|tex}\BLOCK{if not loop.last} \\ \BLOCK{endif}\BLOCK{endfor}
+\end{center}
+\BLOCK{if summary}
+
+\section*{Summary}
+\VAR{summary|tex}
+\BLOCK{endif}
+\BLOCK{for s in sections}
+
+\section*{\VAR{s.title|tex}}
+\BLOCK{if s.kind == 'entries'}
+\BLOCK{for e in s.entries}
+\BLOCK{set h = e.heading|split_heading}
+\BLOCK{if e.heading}\entry{\VAR{h.title|tex}}{\VAR{h.dates|tex}}{\VAR{h.org|tex}}{\VAR{h.place|tex}}\BLOCK{endif}
+\BLOCK{if e.bullets}
+\begin{itemize}
+\BLOCK{for b in e.bullets}  \item \VAR{b.text|tex}
+\BLOCK{endfor}\end{itemize}
+\BLOCK{endif}
+\vspace{2pt}
+\BLOCK{endfor}
+\BLOCK{elif s.kind == 'skills'}
+\VAR{s['items']|join(', ')|tex}
+\BLOCK{else}
+\BLOCK{for l in s.lines}\VAR{l|tex}\BLOCK{if not loop.last}\\\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{document}

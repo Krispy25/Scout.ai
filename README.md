@@ -1,0 +1,186 @@
+<img src="jobhunt/web/static/favicon.svg" width="72" alt="Scout logo: a cobalt pennant flag with an S">
+
+# Scout
+
+A free job-hunt assistant that runs on your own computer. It pulls fresh jobs
+from company career boards every hour, scores each one against your resume,
+and shows you the best matches first.
+
+No accounts, no API keys, no server costs. Your resume never leaves your machine.
+Free and open source (MIT). Website: https://krispy25.github.io/Resume-Automation/
+
+![The board: every job ranked against your resume, from New to Applied](docs/assets/shots/board.png)
+
+| Job page: score, AI verdict, tailored resume | To do: what's waiting, what was sent |
+| --- | --- |
+| ![Job page](docs/assets/shots/job.png) | ![To do](docs/assets/shots/todo.png) |
+
+> Status: every step of the plan is built (job feed, scoring, tailoring,
+> dashboard, form filling, auto mode). Not yet checked against live job
+> boards; see CLAUDE.md for what still needs a real-world run.
+
+## Quick start
+
+```bash
+git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
+./init.sh      # one time: installs everything (Windows: init.bat)
+./start.sh     # every time: starts Scout at http://localhost:8765 (Windows: start.bat)
+```
+
+`init.sh` installs whatever you're missing and skips the rest: Homebrew (macOS),
+Python 3.10+, the Python packages (in `.venv`), Ollama with models sized to your
+memory, Tectonic for PDFs, a browser for filling applications, and optionally
+JobSpy. Then it runs the tests as a self-check. Run it again after a `git pull`
+any time. `./init.sh --yes` doesn't ask; `./init.sh --no-ai` skips Ollama.
+
+`start.sh` is the one command to use every time. The first run calls `init.sh`
+for you. Later runs skip the installs, start Ollama if it isn't running, and
+print `Scout is running at http://localhost:8765`. Keep that window open while
+you use Scout (Ctrl+C stops it). If Scout is already running, `./start.sh` just
+opens it. `./start.sh --on-boot` starts it in the background whenever you log in.
+
+Under the hood the Python package is still called `jobhunt`
+(`python -m jobhunt ...`).
+
+## The dashboard
+
+Run `./start.sh` (macOS/Linux) or double-click `start.bat` (Windows); it
+opens http://localhost:8765.
+
+- **Setup** (first visit): upload your resume, pick titles, places, level and
+  the companies to watch.
+- **Board**: every job in four columns (New, Saved, Tailored, Applied), best
+  match first, with filters for score, status, source and
+  remote. Search updates as you type and matches every word (title, company,
+  place, skills in the posting). Scout only collects jobs whose title matches
+  one of your job titles; search for a new kind of job and it offers to start
+  looking for those too. Save, hide or mark applied.
+- **Job page**: the score breakdown and deep score, and a button to tailor your
+  resume for that job. Edit the tailored bullets right there, then approve.
+- **Resume**: every resume version (the + adds a new one and switches to it), and how Scout read the one in use; fix anything it got wrong.
+
+- **Ask Scout** (button at the bottom right of every page): a chat with your
+  local model. Ask which jobs fit you best, what a posting wants that your
+  resume doesn't show, or why you see the jobs you see. It can also suggest
+  actions (show some jobs, save or hide one, tailor your resume, add or remove
+  a job title, look for new jobs). Nothing changes until you press the button
+  and then **Confirm**. Needs Ollama; without it, it offers a plain search.
+
+While the server runs it fetches and scores new jobs every hour (set
+`server.every_minutes`), even with the tab closed. `./start.sh --on-boot`
+starts it whenever you log in (macOS; `start.bat --on-boot` on Windows).
+It only listens on your own computer (127.0.0.1).
+
+Or by hand: `python -m jobhunt serve`.
+
+## Applying
+
+On any job page, **Fill application** opens the form in a browser window
+(your own Chrome, with its own profile) and fills what it can:
+
+- your details from Settings (anything blank comes from your resume),
+- answers you gave on earlier forms (Scout remembers your fixes),
+- the local model for the rest. Anything it writes in a text box is a draft
+  for you to read.
+
+Fields that need you are outlined with a note. Salary, visa/sponsorship,
+demographic and legal questions are flagged; demographic questions get "I
+don't wish to answer" by default, and legal statements are always left to you.
+**Scout never presses Submit** unless you turn on auto mode.
+
+**Auto mode** (off by default, Settings) sends an application on its own only
+when the score clears your bar, the form is Greenhouse/Lever/Ashby, you
+haven't applied before, every field is certain, there are no sensitive
+questions, there's no CAPTCHA, and the daily cap isn't reached. Everything
+else lands in **To do** with the reason. The dashboard shows what was sent and
+what's waiting each morning (`python -m jobhunt summary` in a terminal).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `python -m jobhunt run [--every 60] [--no-deep]` | Fetch, score, deep-score, show the top 20 |
+| `python -m jobhunt fetch` | Pull jobs only |
+| `python -m jobhunt score [--all]` | Fast-score new jobs (or re-score all, after editing your resume) |
+| `python -m jobhunt deep [-n 20]` | Careful score for the top N with a local model |
+| `python -m jobhunt top [-n 20] [--new]` | Best matches, or newest first |
+| `python -m jobhunt show <id>` | Why a job scored the way it did |
+| `python -m jobhunt resume` | Turn your resume into `resume.json` (check it once) |
+| `python -m jobhunt tailor <id> [--no-reword] [--no-pdf]` | Tailored resume for one job, in `applications/<company>-<title>/` |
+| `python -m jobhunt apply <id>` | Open and fill the application; you press Submit |
+| `python -m jobhunt auto` | Run auto mode once (only if it's on) |
+| `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
+| `python -m jobhunt serve` | The dashboard |
+
+## How scoring works
+
+**Pass 1, every job, in seconds.** A score out of 100:
+
+| Part | Weight | How |
+| --- | --- | --- |
+| Meaning match | 50% | How close your resume and the posting are overall. Uses local embeddings (Ollama `nomic-embed-text`) if installed, otherwise TF-IDF, which needs no setup. |
+| Skills match | 35% | Share of the posting's skills your resume shows. Required skills count double; "Tableau or Power BI" is met by either. |
+| Fit checks | 15% | Seniority from the title, years of experience asked, and location. |
+
+**Pass 2, the shortlist only.** A local model reads your resume and each of the
+top 20 postings side by side and returns a score with strengths, gaps and what
+to highlight. Run `jobhunt show <id>` to see it.
+
+## Tailoring your resume
+
+`python -m jobhunt tailor <id>` makes a folder with `resume.tex`, `resume.pdf`,
+`changes.md` (every change, before and after) and the job posting.
+
+- **Reorder, always:** the bullets that fit the job move up inside each role,
+  the best-fitting projects go first, matching skills lead the skills list.
+  Roles stay in date order.
+- **Reword, with the local model:** the summary and bullets are rewritten in
+  the posting's language. Each rewrite is checked: it can't name a skill your
+  resume doesn't show, can't add a number, can't grow much longer. A rewrite
+  that fails is dropped and listed under "blocked" in `changes.md`.
+- **Gaps are listed, never added.**
+- The first run turns your resume into `resume.json`. Open it once and fix
+  anything the parser got wrong (a bullet in the wrong role, a missed heading).
+- If your resume is a `.tex` file, your own template is kept and only the
+  reworded bullet text is swapped in.
+- PDFs are built with [Tectonic](https://tectonic-typesetting.github.io)
+  (`brew install tectonic`); without it you get the `.tex` to compile anywhere.
+
+## Optional: local AI (free)
+
+Pass 1 works without it. For better meaning matches and the deep score:
+
+1. Install [Ollama](https://ollama.com)
+2. `ollama pull nomic-embed-text` (small, for embeddings)
+3. `ollama pull qwen2.5:7b` (about 5 GB, needs ~8 GB RAM; on lighter laptops use `qwen2.5:3b` and set `deep.model` in config)
+
+## Job sources
+
+**Company boards** (free, no key): Greenhouse, Lever and Ashby. Add a company
+by the name in its board's URL, e.g. `boards.greenhouse.io/stripe` -> `stripe`.
+Boards that don't exist are skipped with a warning.
+
+**Job searches** (optional) search with your titles and places, so you also
+find companies you didn't list:
+
+| Source | Key | Notes |
+| --- | --- | --- |
+| [Adzuna](https://developer.adzuna.com) | free | Big job index. Only a snippet of each posting, so scores are rougher. |
+| [USAJobs](https://developer.usajobs.gov/apirequest/) | free | US federal jobs. |
+| [JobSpy](https://github.com/speedyapply/JobSpy) | none | Indeed, LinkedIn, Glassdoor, ZipRecruiter, Google Jobs. **Off by default**: it scrapes those sites, which is against their terms and can get blocked. `pip install python-jobspy`, then turn it on in Settings. Never auto-applied to. |
+
+Put keys in Settings (or `config.yaml`, or the `ADZUNA_APP_ID`/`ADZUNA_APP_KEY`,
+`USAJOBS_API_KEY`/`USAJOBS_EMAIL` environment variables).
+
+The same job found on several sites is kept once, preferring the company's own
+board (full text, real application form), with links to the other copies.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE). Archivo font: SIL Open Font License (`jobhunt/web/static/fonts/OFL.txt`).

@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# your personal files stay off GitHub
+/config.yaml
+/jobs.db
+/resume.*
+/resume.json
+/applications/
+/answers.json
+/.browser-profile/
+*.bak
+!tests/fixtures/sample_resume.txt
+/resume_*
+/resumes/
+/_backup/
+.DS_Store
+/scout.log
+/jobhunt.log

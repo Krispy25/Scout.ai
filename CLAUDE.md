@@ -1,0 +1,263 @@
+# CLAUDE.md: Scout (jobhunt) project context
+
+Read this first in every session. It is the handoff document: it holds the maintainer's
+preferences, the decisions already made, what exists, what's open and what to
+build next. **Standing rule: keep this file complete and current.**
+Every change that adds a feature, makes a decision or learns something about
+how the maintainer wants things done gets recorded here in the same commit.
+
+## How the maintainer works (follow without being asked)
+
+- **Push straight to `main`.** No pull requests or feature branches until the
+  project is in decent shape. Commit as the repo owner's GitHub noreply
+  identity (the same author as the existing commits).
+- **UI must look modern and distinctive**, never generic "AI-made" (no indigo
+  glass, purple gradients, rounded-everything), which reads as "AI slop". New
+  screens follow the poster board style below.
+- **Show design options as mockups first** for big visual changes (e.g. a
+  canvas with 2-3 directions), then build the one the maintainer picks. Small fixes can
+  go straight in, with the alternatives shown afterwards.
+- **One setup script, one start command.** Every install step lives in
+  `init.sh` / `init.bat`; never ask anyone to install something by hand.
+  `./start.sh` (or `start.bat`) is the only command for every run: first run
+  sets up, later runs start Ollama and Scout, and if Scout is already running
+  it just opens it.
+- **After Python changes Scout must be restarted** (Ctrl+C, then `./start.sh`).
+  Templates and static files reload live, routes don't. The page shows a
+  "restart Scout" notice when the code on disk is newer than the running
+  server (`/status` -> `restart_needed`). Say so when an update needs it.
+- **Explain in plain words.** The maintainer is not deep in the code; answers lead with
+  what happened and what to do, no jargon.
+- **Privacy, the repo is public:** no personal details in commits. No real
+  resume, name, email, phone, home city or local folder paths in code, tests,
+  screenshots, docs or this file. Demo and test data use made-up people and
+  places spread across the country.
+
+## What this is
+
+A free, open-source job-hunt assistant that runs entirely on the user's own
+computer. It pulls fresh jobs every hour, scores each one against the user's
+resume, tailors a resume for the job they pick, and fills in the application.
+Repo: `Krispy25/Resume-Automation` on GitHub, MIT licensed.
+
+## Decisions (don't reverse these without asking the maintainer)
+
+- **Free and local.** No hosting, no accounts, no paid APIs. Everything runs on
+  the user's machine.
+- **No Claude or API key needed.** All AI work uses a free local model through
+  Ollama (`qwen2.5:7b` default, `qwen2.5:3b` for lighter laptops;
+  `nomic-embed-text` for embeddings). An MCP server for Claude users may be
+  added later as an optional extra, but the tool must never depend on it.
+- **Local server, not a desktop app or browser extension.** A FastAPI server
+  runs in the background at localhost; the user opens the dashboard in Chrome.
+  Started with a one-click script (`start.bat` / `start.sh`), optional
+  start-on-boot. No Tauri/Electron.
+- **Name and look:** the app is called **Scout** (package stays `jobhunt`).
+  The "poster board" design was picked (2026-12-10): heavy 2px black rules,
+  one cobalt accent (#1F3BFF), Archivo only (wide for headlines, narrow for
+  numbers, served from `web/static/fonts`), no gradients, shadows only as hard
+  offsets, jobs as cards in New / Saved / Tailored / Applied columns. No
+  generic "AI-made" UI; keep new screens in this style. Dark mode
+  works through the CSS variables in `app.css`; check both.
+- **Logo, locked in (2026-12-10):** the notched pennant, picked from nine
+  flag designs. A cobalt pennant with a notch on the right, a wide white Archivo
+  "S" and a hard black offset shadow. Don't change it without asking the maintainer.
+  Use it everywhere a logo appears, always through the `logo()` macro in
+  `web/icons.html` (colors in `.logo .lg-*` in app.css). It currently appears in
+  the header wordmark (pennant + "SCOUT"), the Ask Scout button and chat
+  header, the first-run setup page, the empty board and empty To do page, the
+  README, and the tab icon. Files: `web/static/favicon.svg` (source),
+  `favicon-32.png`, `favicon.ico` (also served at `/favicon.ico`),
+  `apple-touch-icon.png`. The S is drawn as a path from the bundled font, not
+  text, so it looks the same everywhere. The rest of the brand should keep
+  improving over time.
+- **Ask Scout assistant** (2026-12-10): local Ollama only.
+  It may suggest actions but never runs them; anything that changes data needs
+  the user's click plus a Confirm click. Only actions in `assistant.check_action`
+  exist, with real job ids. It must never go silent: if Ollama is off, the
+  model isn't pulled, Scout needs a restart, or the model is slow, the chat
+  says so in plain words with the exact fix (`assistant.readiness`,
+  `GET /assistant/ready`).
+- **Search and job titles:** Scout finds any kind of job, not only CS; what it
+  fetches comes from the target titles in settings (titles guessed from a CS
+  resume made it look CS-only). Search needs every word
+  to match (title, company, location or description) and can offer to add a
+  new title.
+- **Resume versions:** the user can add resumes with the + button; they live in
+  `resumes/` (gitignored), one is active, each keeps its own parsed
+  resume.json in `resumes/.parsed/`. Removing moves to `resumes/.removed/`.
+- **"Strong leads"** on the board = jobs on file scoring 80+, not today's new
+  ones.
+- **Website** (2026-12-10): a one-page
+  landing site in `docs/`, same poster board look and pennant logo, explaining
+  Scout like the README, with screenshots and a "Star on GitHub" link (live star
+  count via the GitHub API, hidden if unreachable). Default hosting is GitHub
+  Pages from main /docs -> krispy25.github.io/Resume-Automation. `scout.github.io`
+  would need a GitHub account or org named "scout" (taken). Alternatives: a new
+  free org name (e.g. `<name>.github.io`) or a custom domain. MIT license
+  (2026-12-10, `LICENSE`). Going public was approved: the owner switches the repo
+  to public and Pages to main /docs in GitHub settings (the cloud proxy can't).
+  Everything pushed is public: keep personal data out of commits.
+  Screenshots come from demo data (fake resume "Alex Rivera", made-up companies
+  in cities across the US), never a real resume. Retake them after visible UI
+  changes.
+- **Python** for the engine, SQLite for storage.
+- **Two-pass scoring.** Pass 1 is fast for every job; pass 2 is a careful
+  local-model read of the top N only.
+- **Free job sources only for now.** Greenhouse, Lever, Ashby feeds (done);
+  next Adzuna and USAJobs (free official APIs, free key), and JobSpy (scrapes
+  Indeed, LinkedIn, Glassdoor, ZipRecruiter, Google Jobs). SerpApi is paid,
+  so later.
+- **JobSpy is off by default.** Scraping breaks those sites' terms and can get
+  blocked, so the user turns it on in settings. Never auto-apply on those sites;
+  their jobs show in the dashboard for the user to apply to themselves.
+- **Form filling** uses Playwright plus the local model: Playwright reads every
+  field (label, type, options), the model maps profile, saved answers, tailored
+  resume and job description to each field and marks each answer "sure" or
+  "ask me". Uncertain fields are highlighted for the user, and the user's fix is
+  saved for next time.
+- **Auto mode** (user opt-in) submits on its own only when ALL are true: score
+  at or above the user's threshold (e.g. 85); form is Greenhouse, Lever or
+  Ashby; the model is sure of every field; no salary, visa/sponsorship,
+  demographic or legal-certification questions; no CAPTCHA; not applied before.
+  Everything else goes to a review queue. Daily cap (e.g. 10/day). Morning
+  summary of what was sent and what's waiting.
+- **Never get around a CAPTCHA**; stop and queue for the user.
+- **Tailoring never invents experience.** It rewords and reorders what's on
+  the resume and flags missing skills instead of adding them.
+- **Privacy:** resumes and answers stay on the computer except in the
+  application itself. Personal files (`config.yaml`, `jobs.db`, `resume.*`) are
+  gitignored.
+
+## What exists (step 1, done)
+
+```
+jobhunt/
+  sources.py   Greenhouse/Lever/Ashby fetchers -> Job records; bad boards skipped
+  filters.py   keep jobs matching target/exclude titles and locations (remote ok)
+  db.py        SQLite: jobs table, upsert, closed-job tracking, top/shortlist queries
+  skills.py    skill vocabulary (~80 skills), required vs preferred sections,
+               "X or Y" lines become one requirement
+  scoring.py   pass 1: 50% meaning match (Ollama embeddings or TF-IDF fallback)
+               + 35% skills (required x2) + 15% fit (seniority, years, location)
+  deep.py      pass 2: local model returns JSON {score, verdict, strengths, gaps, highlight}
+  llm.py       tiny Ollama client: available, has_model, embed, chat_json
+  resume.py    load resume from .pdf / .tex / .md / .txt
+  resume_struct.py  resume text -> resume.json sections/bullets (step 4)
+  tailor.py    reorder + checked rewording for one job (step 4)
+  render.py    resume.json -> LaTeX -> PDF via Tectonic (step 4)
+  pipeline.py  fetch -> score -> deep, used by the CLI (and the server next)
+  assistant.py "Ask Scout" chat: local model answers from app facts, settings,
+               resume and the top 30 jobs; suggested actions are validated here
+               and only run when the user clicks and confirms in the page
+  resumes.py   resume versions: list, add, switch, remove
+  server.py    FastAPI app: board, job pages, setup, resume, queue, Ask Scout,
+               /status (polled by the page), hourly APScheduler sweep
+  auto.py      auto mode + review queue (step 6)
+  apply/       form filling: fields.py, answers.py, session.py (step 5)
+  web/         Jinja2 templates (base, jobs = board, job, queue, resume, setup,
+               icons) and static/ (app.css, app.js, fonts, favicon files)
+  cli.py       python -m jobhunt init|fetch|score|deep|top|show|run [--every 60]
+docs/         the Scout website (GitHub Pages from main /docs): index.html,
+              assets/site.css, assets/shots (screenshots, also used by the
+              README), assets/fonts, favicons. Plain HTML/CSS, no build step.
+config.example.yaml   all settings, commented
+tests/        92 pytest tests; network, Ollama and browsers are mocked
+```
+
+Setup: `./init.sh` (Mac/Linux) or `init.bat` (Windows) installs everything
+(Homebrew, Python, venv + packages, Ollama + models, Tectonic, Chrome or
+Playwright Chromium, config.yaml) and skips what's already there. `start.sh` /
+`start.bat` run it automatically on first launch. Any new dependency goes in
+requirements.txt or init.sh/init.bat, never in a manual step.
+Manual run: `pip install -r requirements.txt`, `python -m jobhunt init`, edit
+`config.yaml`, put a resume next to it, `python -m jobhunt run --every 60`.
+Test: `python -m pytest -q`.
+
+### Not yet verified against live data (do this first)
+
+1. Run against the real feeds. The company board names in
+   `config.example.yaml` are guesses; fix or replace the ones that 404.
+2. Check that real Greenhouse/Lever/Ashby responses parse (field names were
+   built from their docs; Ashby's `id` and Lever's `createdAt` are handled as
+   optional).
+3. Calibrate pass 1: `CALIBRATION` in `scoring.py` maps raw cosine to 0..1
+   (TF-IDF 0.03-0.30, Ollama 0.45-0.80). With a few hundred real jobs, look at
+   `semantic_raw` spread and adjust so a strong match lands around 80-90.
+4. Sanity-check the top 20 by hand and tune weights in config.
+
+## Roadmap
+
+- [x] Step 1: job fetcher + two-pass scorer + CLI
+- [ ] Step 1b: live-data check and calibration (above)
+- [x] Step 2: Adzuna, USAJobs, JobSpy (opt-in, `extra.manual_apply`), dedupe
+      across sources (company + title + city; company board wins, others in
+      `extra.also_on`); search-site jobs close after 14 days unseen
+  - Not verified against the live APIs (field names from their docs)
+- [x] Step 3: local server + dashboard (`server.py`, templates in `jobhunt/web/`,
+      plain Jinja2 pages + vanilla JS in `web/static/`, no build step and no
+      CDNs; it should look modern and polished, not plain;
+      `start.sh` / `start.bat` with --on-boot via launchd / Task Scheduler)
+  - FastAPI app reusing `pipeline.py`; APScheduler runs fetch+score hourly
+    inside the server (keeps going with the tab closed)
+  - Dashboard (HTMX or React): first-run setup (upload resume, titles,
+    locations, level, auto-mode settings); top 100 newest matches sorted by
+    score with filters; job detail with score breakdown and deep score;
+    status: new / saved / applied / hidden
+  - `start.bat` / `start.sh`: create venv, install, check Ollama, pull models
+    sized to RAM, start server, open browser; optional start-on-boot
+- [x] Step 4: resume tailoring + PDF (CLI; approve/edit UI comes with the dashboard)
+  - `resume_struct.py` parses the resume into resume.json once (user can edit)
+  - `tailor.py`: reorder always; local model rewords; every rewrite checked
+    (no new skills, no new numbers, length cap), failures listed in changes.md
+  - `render.py`: Jinja2 LaTeX template (`templates/resume.tex.j2`), Tectonic
+    compile; a user's own .tex is kept and only bullet text swapped
+  - Not yet verified: a real Tectonic PDF build (its package download was
+    blocked where this was built) and rewording with a real qwen2.5 model
+- [x] Step 5: form-filling agent (`jobhunt/apply/`): Playwright reads every
+      field (incl. iframes); answers come from config `applicant` (blanks filled
+      from the resume), saved answers (`answers.json`, learned from your fixes),
+      then the local model (free text is always a draft = "ask"). Sensitive
+      kinds: salary, sponsorship, demographic (EEO: "decline" by default),
+      legal (never auto-answered). Highlights ask-me fields, never clicks Submit.
+      CLI `jobhunt apply <id>`; dashboard "Fill application". Uses installed
+      Chrome (channel="chrome") with a persistent profile, falls back to
+      Playwright Chromium.
+  - Not verified on live Greenhouse/Lever/Ashby forms. Newer Greenhouse
+    (job-boards.greenhouse.io) uses React dropdowns: handled as "combobox"
+    by typing + Enter, untested.
+- [x] Step 6: review queue + auto mode (`auto.py`): opt-in; after each
+      scheduled run, top board jobs at/above `auto.min_score` get tailored,
+      filled headless, and submitted only if `why_not()` finds nothing
+      (CAPTCHA, sensitive kinds, any ask-me field, no fields); daily cap
+      counts applications with note "auto%"; the rest become state "queued"
+      with the reason. `/queue` ("To do") page: 24h summary, queue, sent log.
+      CLI `jobhunt auto`, `jobhunt summary`.
+  - Submission success = confirmation text or the form disappearing; not
+    verified on live boards.
+- [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit
+      (r/cscareerquestions, r/jobs), LinkedIn
+- [ ] Later, optional: MCP server exposing search_jobs, score_job,
+      tailor_resume, build_resume_pdf, autofill_application, list_applications
+
+## Open items (need a real computer or a decision)
+
+- Live feeds (step 1b): this cloud workspace can't reach Greenhouse, Lever or
+  Ashby, so the first real run happens on the maintainer's computer via `./start.sh`.
+- A real Tectonic PDF build (`brew install tectonic` is in init.sh) and
+  rewording with a real qwen2.5 model are unverified.
+- Ask Scout has only been tested with a fake model; check answer quality and
+  speed with qwen2.5:7b on a real computer.
+- Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.
+
+## Working rules for this repo
+
+- Keep it runnable at every step; add tests with mocked network/Ollama for
+  anything new (see `tests/test_jobhunt.py` for the patterns).
+- Free and local by default; anything paid or online must be optional.
+- Plain, readable Python; no heavy frameworks beyond FastAPI, Playwright,
+  httpx, PyYAML, pypdf.
+- Explain trade-offs to the maintainer in plain words before big structural changes.
+- Bump the `?v=N` on app.css / app.js in base.html when they change, so the
+  browser doesn't keep the old file.
+- Update this file in the same commit as the change it describes.

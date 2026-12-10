@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout: a free job hunter that runs on your own computer</title>
+<meta name="claude:search" content="A one-page website for Scout, a free job-hunt app that runs on your own computer. It explains how Scout finds, scores, tailors and fills in job applications, with screenshots, install commands and a Star on GitHub button. Bold poster style with heavy black rules and one cobalt blue accent.">
+<meta name="description" content="Scout pulls fresh jobs every hour, scores each one against your resume, tailors your resume for the one you pick and fills in the application. Free, local, no API keys.">
+<meta name="theme-color" content="#1f3bff">
+<meta property="og:title" content="Scout: your job hunt, run from your own laptop">
+<meta property="og:description" content="Fresh jobs every hour, scored against your resume, tailored and filled in. Free and local: no accounts, no API keys, your resume never leaves your machine.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/shots/board.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="mast">
+  <a class="wordmark" href="#top" aria-label="Scout, home"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M0 0H32L26 16L32 32H0Z" class="lg-cloth"/><path class="lg-shadow" transform="translate(2.74 26.58) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/><path class="lg-s" transform="translate(0.94 24.78) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/></svg><span>Scout</span></a>
+  <nav class="nav" aria-label="Sections">
+    <a href="#how">How it works</a>
+    <a href="#screens">Screens</a>
+    <a href="#rules">Rules</a>
+    <a href="#start">Get it</a>
+  </nav>
+  <a class="nav-star" href="https://github.com/Krispy25/Resume-Automation" data-star>
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
+    <span>Star on GitHub</span><b class="count" data-count hidden></b>
+  </a>
+</header>
+
+<main id="main">
+<!-- HERO -->
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <p class="kicker"><span class="sq"></span>Free · Open source · Local</p>
+    <h1>Your job hunt,<br>run from <em>your own</em><br>laptop.</h1>
+    <p class="lede">Scout pulls fresh jobs every hour, scores every one against your resume, tailors your resume for the job you pick and fills in the application. It all runs on your computer, on a free local AI. No accounts. Your resume never leaves your machine.</p>
+    <div class="cta">
+      <a class="btn primary big" href="https://github.com/Krispy25/Resume-Automation" data-star>
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
+        Star Scout on GitHub
+      </a>
+      <a class="btn big" href="#start">Get started</a>
+    </div>
+    <p class="cost"><b>$0</b> to run, forever. <span class="muted">macOS, Windows and Linux.</span></p>
+  </div>
+
+  <aside class="hero-board" aria-label="Example: jobs Scout ranked for a resume">
+    <div class="hb-head"><span>New today</span><b>6 strong leads</b></div>
+    <article class="card">
+      <div class="card-top"><div class="card-body"><h3>Data Analyst, Product</h3><p class="co">Northwind Health</p></div><div class="score">92</div></div>
+      <div class="tags"><span class="chip good">SQL</span><span class="chip good">Tableau</span><span class="chip good">Python</span><span class="chip bad">No Looker</span></div>
+      <p class="where">Seattle, WA · 2h ago</p>
+    </article>
+    <article class="card">
+      <div class="card-top"><div class="card-body"><h3>Junior Data Scientist</h3><p class="co">Lumen Freight</p></div><div class="score">88</div></div>
+      <div class="tags"><span class="chip good">Python</span><span class="chip good">pandas</span><span class="chip accent">Resume tailored</span></div>
+      <p class="where">Remote · 5h ago</p>
+    </article>
+    <article class="card">
+      <div class="card-top"><div class="card-body"><h3>Reporting Analyst</h3><p class="co">Ostrander Group</p></div><div class="score dark">79</div></div>
+      <div class="tags"><span class="chip good">SQL</span><span class="chip good">Excel</span></div>
+      <p class="where">Chicago, IL · 20h ago</p>
+    </article>
+    <p class="hb-note">Example board. Every score is out of 100, against <em>your</em> resume.</p>
+  </aside>
+</section>
+
+<div class="ticker" aria-hidden="true"><div class="ticker-in">
+  <span>Fresh jobs every hour</span><span>Scored against your resume</span><span>Tailored, never invented</span><span>Filled in, you press submit</span><span>No accounts</span><span>No API keys</span><span>Nothing leaves your computer</span>
+  <span>Fresh jobs every hour</span><span>Scored against your resume</span><span>Tailored, never invented</span><span>Filled in, you press submit</span><span>No accounts</span><span>No API keys</span><span>Nothing leaves your computer</span>
+</div></div>
+
+<!-- THE BOARD -->
+<section class="sec board-shot">
+  <div class="sec-head">
+    <p class="fig">Fig. 1</p>
+    <h2>The board. Every job, <em>best match first.</em></h2>
+    <p class="muted">New, Saved, Tailored, Applied. Search as you type, filter by score, source or remote, and see at a glance which skills you have and which the posting wants that you don't show.</p>
+  </div>
+  <figure class="frame">
+    <div class="frame-bar"><i></i><i></i><i></i><span>localhost:8765</span></div>
+    <picture>
+      <source srcset="assets/shots/board-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="assets/shots/board.webp" width="1400" height="1000" alt="Scout's board: job cards in New, Saved, Tailored and Applied columns, each with a score out of 100 and skill tags">
+    </picture>
+  </figure>
+</section>
+
+<!-- HOW -->
+<section class="sec" id="how">
+  <div class="sec-head">
+    <p class="fig">How it works</p>
+    <h2>Four jobs Scout does <em>so you don't have to.</em></h2>
+  </div>
+  <ol class="steps">
+    <li>
+      <span class="n">01</span>
+      <h3>Finds</h3>
+      <p>Every hour it checks company career boards (Greenhouse, Lever, Ashby) and, if you want, Adzuna and USAJobs. It keeps only the job titles and places you asked for, and the same job found twice is kept once.</p>
+    </li>
+    <li>
+      <span class="n">02</span>
+      <h3>Scores</h3>
+      <p>A fast score for every job in seconds, then a careful read of the top 20 by a local AI model, with strengths, gaps and what to highlight.</p>
+    </li>
+    <li>
+      <span class="n">03</span>
+      <h3>Tailors</h3>
+      <p>Moves your most relevant bullets up and rewords them in the posting's language, then builds a PDF. Every change is listed before and after, for you to approve.</p>
+    </li>
+    <li>
+      <span class="n">04</span>
+      <h3>Fills in</h3>
+      <p>Opens the application in your browser and fills what it can. Anything it isn't sure of is outlined for you, and it learns from your fixes. You press Submit.</p>
+    </li>
+  </ol>
+</section>
+
+<!-- SCORING -->
+<section class="sec score-sec">
+  <div class="score-copy">
+    <p class="fig">The score</p>
+    <h2>Not a vibe. <em>A breakdown.</em></h2>
+    <p>Every job gets a score out of 100, and Scout shows its working. Required skills count double, and "Tableau or Power BI" is met by either one.</p>
+    <p class="muted small">The top jobs then get a full read by your local model, which writes a plain-language verdict.</p>
+  </div>
+  <div class="score-viz" role="img" aria-label="Score weights: meaning match 50 percent, skills match 35 percent, fit checks 15 percent">
+    <div class="bar"><span style="--w:50" class="b1">50%</span><span style="--w:35" class="b2">35%</span><span style="--w:15" class="b3">15%</span></div>
+    <dl class="legend">
+      <div><dt><i class="b1"></i>Meaning match</dt><dd>How close your resume and the posting are overall, using local embeddings.</dd></div>
+      <div><dt><i class="b2"></i>Skills match</dt><dd>The share of the posting's skills your resume shows.</dd></div>
+      <div><dt><i class="b3"></i>Fit checks</dt><dd>Seniority, years of experience asked for, and location.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- SCREENS -->
+<section class="sec" id="screens">
+  <div class="sec-head">
+    <p class="fig">Screens</p>
+    <h2>A closer look.</h2>
+  </div>
+  <div class="gallery">
+    <figure class="g-wide">
+      <img src="assets/shots/job.webp" width="1400" height="1000" loading="lazy" alt="A job page: the match score, the local model's verdict with strengths and gaps, and a button to tailor your resume for this job">
+      <figcaption><b>Fig. 2</b> The job page: score, verdict, and one button to tailor your resume.</figcaption>
+    </figure>
+    <figure class="g-wide">
+      <img src="assets/shots/ask-scout.webp" width="1400" height="900" loading="lazy" alt="Ask Scout: a chat panel answering which job fits best, with buttons to tailor, save or search that ask before changing anything">
+      <figcaption><b>Fig. 3</b> Ask Scout: a chat with your local model. It suggests, you confirm.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/shots/todo.webp" width="1400" height="820" loading="lazy" alt="The To do page: applications waiting on you, with the reason each one needs a look">
+      <figcaption><b>Fig. 4</b> To do: what's waiting on you, and why.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/shots/board-dark.webp" width="1400" height="1000" loading="lazy" alt="The board in dark mode">
+      <figcaption><b>Fig. 5</b> Dark mode follows your system.</figcaption>
+    </figure>
+    <figure class="g-phone">
+      <img src="assets/shots/phone.webp" width="390" height="844" loading="lazy" alt="Scout on a phone-sized screen">
+      <figcaption><b>Fig. 6</b> Works on a small screen too.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- RULES -->
+<section class="sec rules" id="rules">
+  <div class="sec-head">
+    <p class="fig">House rules</p>
+    <h2>What Scout <em>will never do.</em></h2>
+  </div>
+  <ul class="never">
+    <li><b>Invent experience.</b> Tailoring rewords and reorders what's on your resume. A rewrite that adds a skill or a number you don't have is thrown out, and missing skills are listed, not added.</li>
+    <li><b>Press Submit behind your back.</b> Unless you turn on auto mode, every application waits for you.</li>
+    <li><b>Get around a CAPTCHA.</b> It stops and puts the job in your To do list.</li>
+    <li><b>Answer the sensitive questions for you.</b> Salary, visa and sponsorship, demographic and legal questions are flagged. Legal statements are always left to you.</li>
+    <li><b>Send your resume anywhere.</b> It only goes into the applications you send. Scout listens on your own computer only.</li>
+    <li><b>Scrape job sites by default.</b> LinkedIn, Indeed and the like are off unless you switch them on, and are never auto-applied to.</li>
+  </ul>
+
+  <div class="auto">
+    <div class="auto-head">
+      <p class="kicker">Auto mode · off by default</p>
+      <h3>It only sends an application on its own when <em>all seven</em> are true.</h3>
+    </div>
+    <ol class="checks">
+      <li>The score clears your bar</li>
+      <li>The form is Greenhouse, Lever or Ashby</li>
+      <li>You haven't applied before</li>
+      <li>It's sure of every field</li>
+      <li>No sensitive questions</li>
+      <li>No CAPTCHA</li>
+      <li>Today's cap isn't reached</li>
+    </ol>
+    <p class="auto-foot">Everything else lands in To do with the reason. Each morning you see what was sent and what's waiting.</p>
+  </div>
+</section>
+
+<!-- START -->
+<section class="sec start" id="start">
+  <div class="sec-head">
+    <p class="fig">Get it</p>
+    <h2>Two commands. <em>Then one, every time.</em></h2>
+    <p class="muted">The setup script installs whatever you're missing and skips the rest: Python, the free local AI (Ollama) with a model sized to your computer, the PDF builder and a browser for filling forms.</p>
+  </div>
+  <div class="term" role="group" aria-label="Install commands">
+    <div class="term-bar"><span>Terminal</span><button type="button" class="copy" data-copy>Copy</button></div>
+<pre><code data-code><span class="c"># once</span>
+git clone https://github.com/Krispy25/Resume-Automation scout && cd scout
+./init.sh        <span class="c"># Windows: init.bat</span>
+
+<span class="c"># every time</span>
+./start.sh       <span class="c"># opens http://localhost:8765</span></code></pre>
+  </div>
+  <div class="specs">
+    <div><b>$0</b><span>No hosting, no paid APIs</span></div>
+    <div><b>~8&nbsp;GB</b><span>RAM for the default model; a lighter one fits smaller laptops</span></div>
+    <div><b>1&nbsp;hr</b><span>Between job sweeps, even with the tab closed</span></div>
+    <div><b>127.0.0.1</b><span>The only address Scout listens on</span></div>
+  </div>
+  <p class="status"><span class="chip warn">Early build</span> Every part is built and tested. The first runs against live job boards are happening now, so expect rough edges and please open an issue when you hit one.</p>
+</section>
+
+<!-- STAR -->
+<section class="star-sec">
+  <div class="star-in">
+    <div class="logo-tile"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M0 0H32L26 16L32 32H0Z" class="lg-cloth"/><path class="lg-shadow" transform="translate(2.74 26.58) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/><path class="lg-s" transform="translate(0.94 24.78) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/></svg></div>
+    <div>
+      <h2>If Scout helps your hunt, give it a star.</h2>
+      <p>It's free, open source (MIT) and built in the open. A star helps other job seekers find it.</p>
+    </div>
+    <a class="btn ink big" href="https://github.com/Krispy25/Resume-Automation" data-star>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>
+      Star on GitHub<b class="count" data-count hidden></b>
+    </a>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <span>Scout · MIT licensed · runs on your computer, nothing leaves it</span>
+  <span><a href="https://github.com/Krispy25/Resume-Automation">GitHub</a> · <a href="https://github.com/Krispy25/Resume-Automation/issues">Report a problem</a> · <a href="https://github.com/Krispy25/Resume-Automation#readme">Docs</a></span>
+</footer>
+
+<script>
+(() => {
+  // Copy button for the install commands.
+  const btn = document.querySelector('[data-copy]'), code = document.querySelector('[data-code]');
+  if (btn && navigator.clipboard) btn.addEventListener('click', async () => {
+    const text = code.innerText.split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).map(l => l.replace(/\s+#.*$/, '')).join('\n');
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1600); } catch (e) {}
+  });
+  // Live star count; stays hidden if GitHub can't be reached.
+  fetch('https://api.github.com/repos/Krispy25/Resume-Automation').then(r => r.ok ? r.json() : null).then(d => {
+    if (!d || typeof d.stargazers_count !== 'number') return;
+    const n = d.stargazers_count, t = n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
+    document.querySelectorAll('[data-count]').forEach(el => { el.textContent = t; el.hidden = false; });
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

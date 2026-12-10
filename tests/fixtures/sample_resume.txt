@@ -1,0 +1,22 @@
+ALEX RIVERA
+Chicago, IL | alex@example.com | github.com/example
+
+EDUCATION
+B.S. Computer Science, minor in Data Science and Finance - State University, May 2026
+
+EXPERIENCE
+Software Development Engineer - Small Health Startup (Jun 2026 - Present)
+- Build REST APIs in Python (FastAPI) backed by PostgreSQL; ship with Docker and GitHub Actions
+- Wrote SQL reports and Tableau dashboards used by the operations team
+
+Research Assistant - Portfolio Optimization Lab (2025 - 2026)
+- Built GRU-based deep learning models in PyTorch for portfolio optimization on time series price data
+- Ran statistical backtests with pandas, NumPy and scikit-learn
+
+PROJECTS
+- Ticket price comparison site: Python scraper + React front end, deployed on AWS
+- Sports odds dashboard with data visualization of live lines
+
+SKILLS
+Python, SQL, Java, JavaScript, React, pandas, NumPy, scikit-learn, PyTorch, Tableau, Excel,
+PostgreSQL, Docker, AWS, Git, Linux, statistics, data analysis, machine learning

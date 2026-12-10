@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon, logo %}
+{% block title %}{% if resume_ok %}Settings{% else %}Set up{% endif %} · Scout{% endblock %}
+{% macro tags(name, values, placeholder) %}
+<div class="tags-input"><textarea name="{{ name }}" hidden>{{ (values or [])|join("\n") }}</textarea><input type="text" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}"></div>
+{% endmacro %}
+{% block body %}
+<div class="page-head">
+  <div>
+    {% if not resume_ok %}<div class="art-logo big">{{ logo() }}</div>{% endif %}
+    <span class="kicker">{% if resume_ok %}Settings{% else %}First run{% endif %}</span>
+    <h1>{% if has_config and resume_ok %}What Scout <em>looks for</em>{% else %}Set up <em>Scout</em>{% endif %}</h1>
+    <p>{% if resume_ok %}Change what Scout looks for. Everything stays on this computer.{% else %}A few quick steps and Scout starts finding jobs for you. Everything stays on this computer.{% endif %}</p>
+  </div>
+</div>
+{% set p = raw.profile or {} %}{% set src = raw.sources or {} %}{% set auto = raw.auto or {} %}
+<form method="post" action="/setup" enctype="multipart/form-data" class="steps">
+  <section class="panel step">
+    <div class="num">1</div>
+    <div>
+      <h2>Your resume</h2>
+      <p>PDF, LaTeX, Markdown or plain text. If it's a .tex file, tailored resumes keep your own template.</p>
+      <label class="drop">
+        <input type="file" name="resume_file" accept=".pdf,.tex,.md,.txt">
+        <span class="art">{{ icon("upload") }}</span>
+        <span><b class="fname">{% if resume_ok %}{{ raw.resume }}{% else %}Drop your resume here{% endif %}</b><br>
+          <span class="muted small">{% if resume_ok %}Drop a new file to replace it{% else %}or click to choose a file{% endif %}</span></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel step">
+    <div class="num">2</div>
+    <div>
+      <h2>What you're looking for</h2>
+      <p>Type and press Enter to add. A job is kept when its title contains one of your titles, then ranked by how well it fits your resume. These don't have to match your resume: add any kind of job you'd take, or leave titles empty to keep every job.</p>
+      <div class="grid2">
+        <div><label class="lbl">Job titles</label>{{ tags("target_titles", p.target_titles, "e.g. data analyst") }}</div>
+        <div><label class="lbl">Skip titles containing</label>{{ tags("exclude_titles", p.exclude_titles, "e.g. senior") }}</div>
+        <div><label class="lbl">Places</label>{{ tags("locations", p.locations, "city, state or country") }}
+          <div style="margin-top:10px"><label class="switch"><input type="checkbox" name="remote_ok" {% if p.remote_ok is not defined or p.remote_ok %}checked{% endif %}> Remote jobs are fine</label></div></div>
+        <div class="grid2" style="gap:12px">
+          <div><label class="lbl">Level</label>
+            <select name="level" style="width:100%">{% for l, lab in [("intern", "Intern"), ("entry", "Entry level"), ("mid", "Mid level"), ("senior", "Senior")] %}<option value="{{ l }}" {% if p.level == l %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+          <div><label class="lbl">Years of experience</label><input type="number" step="0.5" min="0" name="years_experience" value="{{ p.years_experience or 0 }}" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel step">
+    <div class="num">3</div>
+    <div>
+      <h2>Companies to watch</h2>
+      <p>Use the name in the company's job-board link, like boards.greenhouse.io/<b>stripe</b>, jobs.lever.co/<b>plaid</b> or jobs.ashbyhq.com/<b>ramp</b>. Names that don't exist are skipped. The starter list is mostly tech companies; add any company you'd like to work at, since every job they post is checked against your titles.</p>
+      <div class="grid3">
+        <div><label class="lbl">Greenhouse</label>{{ tags("src_greenhouse", src.greenhouse, "add a board") }}</div>
+        <div><label class="lbl">Lever</label>{{ tags("src_lever", src.lever, "add a board") }}</div>
+        <div><label class="lbl">Ashby</label>{{ tags("src_ashby", src.ashby, "add a board") }}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel step">
+    <div class="num">4</div>
+    <div>
+      <h2>Job search sites <span class="chip" style="vertical-align:middle">optional</span></h2>
+      <p>These search with your titles and places, so you find companies you didn't think to list. Both keys are free.</p>
+      {% set adz = src.adzuna if src.adzuna is mapping else {} %}{% set usa = src.usajobs if src.usajobs is mapping else {} %}{% set spy = src.jobspy if src.jobspy is mapping else {} %}
+      <div class="grid2">
+        <div><label class="lbl">Adzuna <a class="small" href="https://developer.adzuna.com/signup" target="_blank" rel="noopener">get a key</a></label>
+          <div class="grid2" style="gap:8px"><input type="text" name="adzuna_app_id" placeholder="App ID" value="{{ adz.app_id or '' }}" autocomplete="off">
+          <input type="text" name="adzuna_app_key" placeholder="App key" value="{{ adz.app_key or '' }}" autocomplete="off"></div>
+          <p class="hint">Big US job index. Shares only a snippet of each posting, so scores are rougher.</p></div>
+        <div><label class="lbl">USAJobs <a class="small" href="https://developer.usajobs.gov/apirequest/" target="_blank" rel="noopener">get a key</a></label>
+          <div class="grid2" style="gap:8px"><input type="text" name="usajobs_api_key" placeholder="API key" value="{{ usa.api_key or '' }}" autocomplete="off">
+          <input type="text" name="usajobs_email" placeholder="Email you signed up with" value="{{ usa.email or '' }}" autocomplete="off"></div>
+          <p class="hint">US federal government jobs.</p></div>
+      </div>
+      <div style="margin-top:14px"><label class="switch"><input type="checkbox" name="jobspy_enabled" {% if spy.enabled %}checked{% endif %}> Also search Indeed, LinkedIn, Glassdoor, ZipRecruiter and Google Jobs</label>
+        <p class="hint">Uses JobSpy (<code class="mono">pip install python-jobspy</code>). It scrapes those sites, which is against their terms and can get blocked. Their jobs show up here for you to apply to yourself; Scout never applies to them on its own.</p></div>
+    </div>
+  </section>
+
+  <section class="panel step">
+    <div class="num">5</div>
+    <div>
+      <h2>About you, for applications</h2>
+      <p>Used to fill in application forms. Blank fields are taken from your resume where possible.</p>
+      {% set ap = applicant or {} %}
+      <div class="grid3">
+        {% for key, lab in [("first_name", "First name"), ("last_name", "Last name"), ("email", "Email"), ("phone", "Phone"),
+                             ("linkedin", "LinkedIn"), ("github", "GitHub"), ("website", "Website"), ("location", "Location"),
+                             ("school", "School"), ("degree", "Degree"), ("major", "Major"), ("graduation", "Graduation")] %}
+        <div><label class="lbl">{{ lab }}</label><input type="text" name="ap_{{ key }}" value="{{ ap[key] or '' }}" placeholder="{{ (suggested or {}).get(key, '') }}" style="width:100%"></div>
+        {% endfor %}
+      </div>
+      <h3 style="margin:20px 0 4px">Sensitive questions</h3>
+      <p class="hint" style="margin:0 0 12px">Filled from here, but auto mode never sends an application that asks any of these.</p>
+      <div class="grid3">
+        {% for key, lab in [("work_authorized", "Authorized to work in the US?"), ("needs_sponsorship", "Need visa sponsorship?")] %}
+        <div><label class="lbl">{{ lab }}</label>
+          <div class="seg" style="width:100%">{% for v, l in [("yes", "Yes"), ("no", "No"), ("", "Ask me")] %}
+            {% set cur = "yes" if ap[key] is sameas true else ("no" if ap[key] is sameas false else "") %}
+            <label style="flex:1;text-align:center;cursor:pointer" class="{% if cur == v %}on{% endif %}"><input type="radio" name="ap_{{ key }}" value="{{ v }}" {% if cur == v %}checked{% endif %} hidden onchange="[...this.closest('.seg').children].forEach(c=>c.classList.toggle('on', c.contains(this)))"><span style="display:block;padding:6px 10px;font-weight:560;font-size:13px">{{ l }}</span></label>{% endfor %}
+          </div></div>
+        {% endfor %}
+        <div><label class="lbl">Salary expectation</label><input type="text" name="ap_salary_expectation" value="{{ ap.salary_expectation or '' }}" placeholder="Leave empty to answer each time" style="width:100%"></div>
+      </div>
+      <div style="margin-top:14px"><label class="switch"><input type="checkbox" name="ap_eeo_decline" {% if (ap.eeo or {}).get("default", "decline") == "decline" %}checked{% endif %}> Answer "I don't wish to answer" to gender, race, veteran and disability questions</label></div>
+    </div>
+  </section>
+
+  <section class="panel step">
+    <div class="num">6</div>
+    <div>
+      <h2>Auto mode <span class="chip" style="vertical-align:middle">off by default</span></h2>
+      <p>After each search, auto mode sends an application by itself only when the score is high enough, the form is Greenhouse, Lever or Ashby, you haven't applied before, Scout is sure of every field, there are no salary, visa, demographic or legal questions, there's no CAPTCHA, and today's limit isn't reached. Everything else goes to <a href="/queue">To do</a> with the reason.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:22px;align-items:center">
+        <label class="switch"><input type="checkbox" name="auto_enabled" {% if auto.enabled %}checked{% endif %}> Turn on auto mode</label>
+        <div class="range"><label for="ams">Min score</label><input id="ams" type="range" name="auto_min_score" min="60" max="100" step="5" value="{{ auto.min_score or 85 }}" oninput="this.nextElementSibling.textContent=this.value"><output>{{ auto.min_score or 85 }}</output></div>
+        <label class="range">At most <input type="number" name="auto_daily_cap" value="{{ auto.daily_cap or 10 }}" min="1" max="50" style="width:70px"> a day</label>
+      </div>
+    </div>
+  </section>
+
+  <div class="panel savebar">
+    <span class="muted small">Saving starts a new search right away.</span>
+    <button class="btn primary">{{ icon("search") }} {% if resume_ok %}Save and search{% else %}Save and find jobs{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

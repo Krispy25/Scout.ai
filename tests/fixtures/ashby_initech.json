@@ -1,0 +1,29 @@
+{
+ "apiVersion": "1",
+ "jobs": [
+  {
+   "id": "c0ffee-1",
+   "title": "Software Engineer, Backend",
+   "location": "New York, NY",
+   "isRemote": false,
+   "isListed": true,
+   "descriptionPlain": "Requirements:\n- 2+ years of experience with Go or Python\n- PostgreSQL, Redis\n- Distributed systems\nNice to have:\n- Kubernetes",
+   "jobUrl": "https://jobs.ashbyhq.com/initech/c0ffee-1",
+   "applyUrl": "https://jobs.ashbyhq.com/initech/c0ffee-1/application",
+   "publishedAt": "2026-12-06T12:00:00.000+00:00",
+   "employmentType": "FullTime"
+  },
+  {
+   "id": "c0ffee-2",
+   "title": "Software Engineer, Hidden",
+   "location": "Remote",
+   "isRemote": true,
+   "isListed": false,
+   "descriptionPlain": "Unlisted.",
+   "jobUrl": "https://jobs.ashbyhq.com/initech/c0ffee-2",
+   "applyUrl": "",
+   "publishedAt": "",
+   "employmentType": "FullTime"
+  }
+ ]
+}

@@ -1,0 +1,147 @@
+# jobhunt settings. Edit this file, then run:  python -m jobhunt run
+
+# Your resume: .pdf, .tex, .md or .txt (path relative to this file)
+resume: resume.pdf
+
+# Where jobs and scores are stored
+database: jobs.db
+
+profile:
+  # A job is kept only if its title contains one of these phrases
+  target_titles:
+    - software engineer
+    - software developer
+    - data analyst
+    - data scientist
+    - data engineer
+    - machine learning engineer
+  # ...and none of these
+  exclude_titles:
+    - staff
+    - principal
+    - director
+    - manager
+  # Cities, states or countries you'd work in. Remote jobs are kept if remote_ok is true.
+  locations:
+    - Denver
+    - Colorado
+    - CO
+  remote_ok: true
+  # Your level: intern | entry | mid | senior
+  level: entry
+  years_experience: 1
+
+# Company job boards to watch. The name is the part of the board's URL:
+#   boards.greenhouse.io/<name>   jobs.lever.co/<name>   jobs.ashbyhq.com/<name>
+# Boards that don't exist are skipped with a warning.
+sources:
+  greenhouse:
+    - stripe
+    - airbnb
+    - discord
+    - robinhood
+    - figma
+    - databricks
+    - cloudflare
+    - coinbase
+  lever:
+    - palantir
+    - plaid
+    - spotify
+  ashby:
+    - ramp
+    - notion
+    - openai
+    - linear
+
+  # Job searches: these search with your titles and places above.
+  # Adzuna: free key at https://developer.adzuna.com (or set ADZUNA_APP_ID / ADZUNA_APP_KEY)
+  #   Adzuna only shares a snippet of each posting, so its scores are rougher.
+  adzuna:
+    app_id:
+    app_key:
+    country: us
+    max_days_old: 7
+  # USAJobs (US federal jobs): free key at https://developer.usajobs.gov/apirequest
+  #   (or set USAJOBS_API_KEY / USAJOBS_EMAIL)
+  usajobs:
+    api_key:
+    email:
+    days: 14
+  # JobSpy: Indeed, LinkedIn, Glassdoor, ZipRecruiter, Google Jobs. Off by default:
+  #   scraping is against those sites' terms and can get blocked. Needs
+  #   pip install python-jobspy. Its jobs are never auto-applied to.
+  jobspy:
+    enabled: false
+    sites: [indeed, linkedin, glassdoor, zip_recruiter, google]
+    hours_old: 72
+    results_wanted: 30
+
+scoring:
+  # Pass 1 weights (they're rescaled if a job lists no known skills)
+  weights:
+    semantic: 0.50
+    skills: 0.35
+    fit: 0.15
+  # auto = use Ollama embeddings if installed, else TF-IDF (no setup)
+  # ollama | tfidf to force one
+  embeddings: auto
+  embed_model: nomic-embed-text
+  # Skills the built-in list doesn't know. Name: [regex, ...] or Name: [] to match the name itself
+  extra_skills:
+    # latex: []
+    # sports analytics: ["sports analytics", "sports data"]
+
+deep:
+  # Pass 2: a local model reads the top N jobs in full
+  enabled: true
+  model: qwen2.5:7b
+  top_n: 20
+
+tailor:
+  # Reword bullets and summary with the local model (reordering always happens).
+  # Rewrites that add a skill or number your resume doesn't have are blocked.
+  reword: true
+  # Leave empty to use the deep-score model
+  model:
+  # If your resume is a .tex file: keep your own template and only swap bullet text
+  keep_my_template: true
+
+assistant:
+  # "Ask Scout" chat in the dashboard. Leave empty to use the deep-score model.
+  model:
+
+# Tailored resumes go here, one folder per job
+output: applications
+
+# Used to fill in applications. Name, email, phone and LinkedIn/GitHub links
+# are taken from your resume when left empty here.
+applicant:
+  first_name:
+  last_name:
+  email:
+  phone:
+  linkedin:
+  github:
+  website:
+  location:
+  school:
+  degree:          # e.g. Bachelor's Degree
+  major:
+  graduation:      # e.g. May 2026
+  # Sensitive questions: filled from here, but auto mode never submits a form that asks them
+  work_authorized:     # true / false
+  needs_sponsorship:   # true / false
+  salary_expectation:  # leave empty to answer yourself each time
+  eeo:
+    default: decline   # pick "I don't wish to answer" on gender/race/veteran/disability questions
+
+apply:
+  browser: chrome      # uses your installed Chrome; falls back to Playwright's Chromium
+  # profile_dir: ~/.jobhunt/browser   # where the browser keeps cookies between applications
+
+server:
+  # The dashboard (python -m jobhunt serve) fetches and scores this often
+  every_minutes: 60
+
+ollama_url: http://localhost:11434

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon, ring, card, logo %}
+{% block title %}{{ heading }} · Scout{% endblock %}
+{% block body %}
+{% set back = "/?" ~ request.query_params %}
+<div class="page-head">
+  <div>
+    <span class="kicker">{{ today }}</span>
+    <h1>{% if f.status == "applied" %}Sent <em>out</em>{% elif f.status == "saved" %}Saved for <em>later</em>{% elif f.status == "hidden" %}Set <em>aside</em>{% elif f.status == "new" %}Fresh <em>finds</em>{% elif strong %}{{ strong }} strong<br><em>lead{{ "s" if strong != 1 }}</em> on file{% else %}Your <em>board</em>{% endif %}</h1>
+    {% if not f.status %}<p>{% if strong %}Jobs on your board that score 80 or more out of 100 against your resume.{% else %}Every job Scout found, scored against your resume. Strong leads (80+) show up in the headline.{% endif %}</p>{% endif %}
+    {% if f.status %}<p>{% if f.status == "applied" %}Jobs you've applied to.{% elif f.status == "saved" %}Jobs you saved for later.{% elif f.status == "hidden" %}Jobs you hid. Unhide any of them from here.{% else %}Jobs you haven't saved, tailored or applied to yet, best match first.{% endif %} <a href="/">Back to the board</a></p>{% endif %}
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">On file</div><div class="v">{{ counts.scored }}</div></div>
+    <div class="stat"><div class="k">Saved</div><div class="v">{{ counts.saved }}</div></div>
+    <div class="stat"><div class="k">Applied</div><div class="v">{{ counts.applied }}</div></div>
+  </div>
+</div>
+
+{% if digest and (digest.sent or digest.waiting) %}
+<a class="digest" href="/queue">
+  <span class="kicker">Since yesterday</span>
+  <span class="txt">{% if digest.sent %}Sent {{ digest.sent|length }} application{{ "s" if digest.sent|length != 1 }}{% if digest.sent_auto %} ({{ digest.sent_auto }} by auto mode){% endif %}, {% endif %}{{ digest.strong_new }} strong new matches, {{ digest.waiting }} waiting on you.</span>
+  <span class="btn sm">Open To do</span>
+</a>
+{% endif %}
+
+<form id="filters" class="toolbar" method="get" action="/">
+  <div class="search">{{ icon("search") }}<input type="search" name="q" value="{{ f.q }}" placeholder="Search any job, company, skill or city" aria-label="Search"></div>
+  <div class="seg" role="group" aria-label="Show">
+    {% for v, l in [("", "Board"), ("new", "New"), ("saved", "Saved"), ("applied", "Applied"), ("hidden", "Hidden")] %}
+    <button type="button" data-status="{{ v }}" class="{% if f.status == v %}on{% endif %}">{{ l }}</button>{% endfor %}
+  </div>
+  <input type="hidden" name="status" value="{{ f.status }}">
+  <div class="range"><label for="min">Min score</label><input id="min" type="range" name="min_score" min="0" max="95" step="5" value="{{ f.min_score|int }}"><output for="min">{{ f.min_score|int }}</output></div>
+  <select name="source" aria-label="Source">
+    {% for v, l in [("", "All sources"), ("greenhouse", "Greenhouse"), ("lever", "Lever"), ("ashby", "Ashby"), ("adzuna", "Adzuna"), ("usajobs", "USAJobs"), ("jobspy", "JobSpy")] %}
+    <option value="{{ v }}" {% if f.source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="sort" aria-label="Sort">
+    {% for v, l in [("score", "Best match"), ("new", "Newest found"), ("posted", "Newest posted")] %}
+    <option value="{{ v }}" {% if f.sort == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <label class="switch"><input type="checkbox" name="remote" value="true" {% if f.remote %}checked{% endif %}> Remote</label>
+</form>
+
+<div id="results">
+{% if board is not none and (jobs or f.q or f.min_score or f.remote or f.source) %}
+<div class="board">
+  {% for col in board %}
+  <section class="column" aria-label="{{ col.name }}">
+    <div class="col-head"><h2>{{ col.name }}</h2><span class="n">{{ col.total }}</span></div>
+    <div class="col-cards">
+      {% for j in col.jobs %}{{ card(j, back) }}{% endfor %}
+      {% if not col.jobs %}<div class="col-empty">{% if col.key == "new" %}Nothing new{% if f.q %} for “{{ f.q }}”{% endif %}.{% elif col.key == "saved" %}Save a job with the bookmark and it moves here.{% elif col.key == "tailored" %}Tailor your resume on a job page and it moves here.{% else %}Jobs you apply to end up here.{% endif %}</div>{% endif %}
+      {% if col.total > col.jobs|length %}<a class="col-more" href="{{ col.more }}">All {{ col.total }} {{ col.name|lower }}</a>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% elif jobs %}
+<div class="grid-cards">
+  {% for j in jobs %}{{ card(j, back) }}{% endfor %}
+</div>
+<p class="count-line">Showing {{ jobs|length }}{% if jobs|length == 100 %} (the top 100){% endif %}{% if f.q %} for “{{ f.q }}”{% endif %}</p>
+{% else %}
+<div class="panel empty">
+  {% if not (f.q or f.min_score or f.remote or f.source or f.status) %}<div class="art-logo">{{ logo() }}</div>{% endif %}
+  <h2>{% if f.q or f.min_score or f.remote or f.source %}Nothing matches these filters{% elif f.status %}Nothing here yet{% else %}No jobs yet{% endif %}</h2>
+  <p>{% if f.q or f.min_score or f.remote or f.source %}Try a lower minimum score or clear the search.{% elif f.status %}Jobs you {{ {"saved": "save", "applied": "apply to", "hidden": "hide"}.get(f.status, "find") }} show up here.{% else %}The first sweep starts a few seconds after Scout opens. If it keeps coming back empty, add more companies or job titles in Settings.{% endif %}</p>
+  <form method="post" action="/run" style="display:inline"><button class="btn primary">{{ icon("refresh") }} Sweep now</button></form>
+  <a class="btn" href="/setup">{{ icon("settings") }} Settings</a>
+</div>
+{% endif %}
+{% if offer_title %}
+<div class="panel search-more">
+  <div class="grow">
+    <b>Want more “{{ offer_title }}” jobs?</b>
+    <div class="muted small">Search only looks through jobs already collected, and Scout only collects jobs whose title matches one of your job titles ({{ titles[:4]|join(", ") }}{% if titles|length > 4 %}, …{% endif %}). Add this one and it starts collecting those too, ranked by how well they fit your resume.</div>
+  </div>
+  <form method="post" action="/titles/add"><input type="hidden" name="title" value="{{ offer_title }}">
+    <button class="btn primary">{{ icon("plus") }} Look for “{{ offer_title }}” jobs</button></form>
+</div>
+{% endif %}
+</div>
+{% endblock %}

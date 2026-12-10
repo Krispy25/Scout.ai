@@ -1,0 +1,77 @@
+{# Inline SVG icons (drawn for Scout; 24px grid, stroke style). Use: {{ icon("search") }} #}
+{% macro icon(name, cls="") -%}
+<svg class="i {{ cls }}" viewBox="0 0 24 24" aria-hidden="true">
+{%- if name == "search" %}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+{%- elif name == "briefcase" %}<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>
+{%- elif name == "plus" %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == "trash" %}<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>
+{%- elif name == "bookmark" %}<path d="M6 3h12v18l-6-4-6 4z"/>
+{%- elif name == "hide" %}<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c5 0 9 5 10 7a17 17 0 0 1-3.2 4M6.1 6.1A17 17 0 0 0 2 12c1 2 5 7 10 7a10 10 0 0 0 4-.8"/>
+{%- elif name == "check" %}<path d="m5 12 5 5L20 7"/>
+{%- elif name == "x" %}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == "pin" %}<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
+{%- elif name == "globe" %}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+{%- elif name == "clock" %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == "sparkles" %}<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>
+{%- elif name == "file" %}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>
+{%- elif name == "upload" %}<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+{%- elif name == "download" %}<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>
+{%- elif name == "play" %}<path d="M7 4v16l13-8z"/>
+{%- elif name == "settings" %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+{%- elif name == "user" %}<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
+{%- elif name == "external" %}<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>
+{%- elif name == "alert" %}<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>
+{%- elif name == "info" %}<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>
+{%- elif name == "send" %}<path d="M4 12 20 4l-6 16-3-7z"/>
+{%- elif name == "layers" %}<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>
+{%- elif name == "target" %}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>
+{%- elif name == "arrow-left" %}<path d="M19 12H5M11 6l-6 6 6 6"/>
+{%- elif name == "refresh" %}<path d="M20 11a8 8 0 0 0-14.9-3.9L4 9M4 4v5h5M4 13a8 8 0 0 0 14.9 3.9L20 15M20 20v-5h-5"/>
+{%- elif name == "code" %}<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 4l-4 16"/>
+{%- elif name == "inbox" %}<path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro ring(score, cls="") -%}
+{% set s = (score or 0)|round|int %}
+<div class="score {{ cls }} {% if s >= 80 %}top{% elif s < 60 %}low{% endif %}" title="Match score {{ s }} out of 100"><b>{{ s }}</b></div>
+{%- endmacro %}
+
+{% macro card(j, back) -%}
+{% set s = j.deep_score if j.deep_score is not none else j.score %}
+<article class="card">
+  <div class="card-top">
+    <div class="card-body">
+      <a class="title" href="/job/{{ j.id }}">{{ j.title }}</a>
+      <div class="co">{{ j.company|company }}</div>
+    </div>
+    {{ ring(s) }}
+  </div>
+  <div class="tags">
+    {% if j.tailored_folder %}<span class="chip {% if j.approved %}good{% else %}accent{% endif %}">Resume {% if j.approved %}approved{% else %}tailored{% endif %}</span>{% endif %}
+    {% if j.deep_score is not none %}<span class="chip" title="Read in full by your local model">{{ icon("sparkles") }}Deep read</span>{% endif %}
+    {% for sk in (j.details.matched_skills or [])[:3] %}<span class="chip good">{{ sk }}</span>{% endfor %}
+    {% for sk in (j.details.missing_required or [])[:1] %}<span class="chip bad" title="Asked for, not on your resume">no {{ sk }}</span>{% endfor %}
+  </div>
+  <div class="card-foot">
+    <span class="where">{{ j.location or "Location not listed" }}{% if j.remote and "remote" not in (j.location or "")|lower %} · Remote{% endif %} · {{ (j.posted_at or j.first_seen)|ago }}</span>
+    <span class="actions">
+      <form method="post" action="/job/{{ j.id }}/status"><input type="hidden" name="back" value="{{ back }}">
+        <button class="icon-btn {% if j.status == 'saved' %}on{% endif %}" name="status" value="{{ 'new' if j.status == 'saved' else 'saved' }}" title="{{ 'Unsave' if j.status == 'saved' else 'Save' }}" aria-label="{{ 'Unsave' if j.status == 'saved' else 'Save' }} {{ j.title }}">{{ icon("bookmark") }}</button></form>
+      <form method="post" action="/job/{{ j.id }}/status"><input type="hidden" name="back" value="{{ back }}">
+        <button class="icon-btn" name="status" value="{{ 'new' if j.status == 'hidden' else 'hidden' }}" title="{{ 'Unhide' if j.status == 'hidden' else 'Hide' }}" aria-label="{{ 'Unhide' if j.status == 'hidden' else 'Hide' }} {{ j.title }}">{{ icon("hide") }}</button></form>
+    </span>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro avatar(name, cls="") -%}
+<div class="avatar {{ cls }}" style="background: {{ name|hue }}">{{ (name or "?")[:1] }}</div>
+{%- endmacro %}
+
+{# The Scout logo (locked in 2026-12-10): cobalt pennant, white S, hard black shadow.
+   Same drawing as static/favicon.svg. Colors come from .lg-* in app.css. #}
+{% macro logo(cls="") -%}
+<svg class="logo {{ cls }}" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M0 0H32L26 16L32 32H0Z" class="lg-cloth"/><path class="lg-shadow" transform="translate(2.74 26.58) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/><path class="lg-s" transform="translate(0.94 24.78) scale(0.02669 -0.02669)" d="M468 -12Q379 -12 302.0 -1.5Q225 9 167.0 34.5Q109 60 76.0 105.5Q43 151 43 220Q43 222 43.0 225.5Q43 229 44 233H285Q284 229 284.0 225.5Q284 222 284 219Q284 189 304.0 173.0Q324 157 360.0 151.5Q396 146 443 146Q462 146 482.5 146.5Q503 147 522.5 149.5Q542 152 557.5 157.0Q573 162 582.5 170.5Q592 179 592 192Q592 210 569.5 220.0Q547 230 508.5 235.5Q470 241 422.5 246.0Q375 251 324.0 259.0Q273 267 225.5 281.5Q178 296 139.5 321.0Q101 346 78.5 385.0Q56 424 56 480Q56 540 87.5 582.0Q119 624 173.0 650.0Q227 676 297.0 688.0Q367 700 443 700Q521 700 589.5 688.5Q658 677 710.5 652.0Q763 627 793.0 586.5Q823 546 823 488V476H584V480Q584 500 571.0 515.5Q558 531 529.0 540.5Q500 550 453 550Q405 550 373.0 544.0Q341 538 325.5 527.5Q310 517 310 505Q310 487 332.5 477.0Q355 467 393.5 461.5Q432 456 479.5 451.0Q527 446 578.0 438.5Q629 431 676.5 417.5Q724 404 762.5 380.0Q801 356 823.5 319.0Q846 282 846 228Q846 143 796.5 90.0Q747 37 661.5 12.5Q576 -12 468 -12Z"/></svg>
+{%- endmacro %}

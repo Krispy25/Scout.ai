@@ -1,0 +1,48 @@
+{
+ "jobs": [
+  {
+   "id": 101,
+   "title": "Software Engineer, New Grad",
+   "updated_at": "2026-12-08T10:00:00-05:00",
+   "first_published": "2026-12-08T10:00:00-05:00",
+   "location": {
+    "name": "Remote - US"
+   },
+   "absolute_url": "https://boards.greenhouse.io/acme/jobs/101",
+   "content": "&lt;h3&gt;About the role&lt;/h3&gt;&lt;p&gt;Build backend services for our payments platform.&lt;/p&gt;&lt;h3&gt;What you&#x27;ll need&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;BS in Computer Science&lt;/li&gt;&lt;li&gt;0-2 years of experience&lt;/li&gt;&lt;li&gt;Python or Java&lt;/li&gt;&lt;li&gt;SQL and REST APIs&lt;/li&gt;&lt;li&gt;Git&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Nice to have&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;AWS or GCP&lt;/li&gt;&lt;li&gt;Docker&lt;/li&gt;&lt;/ul&gt;"
+  },
+  {
+   "id": 102,
+   "title": "Staff Machine Learning Engineer",
+   "updated_at": "2026-12-07T10:00:00-05:00",
+   "location": {
+    "name": "San Francisco, CA"
+   },
+   "absolute_url": "https://boards.greenhouse.io/acme/jobs/102",
+   "content": "&lt;p&gt;Lead our ML platform.&lt;/p&gt;&lt;h3&gt;Requirements&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;10+ years of experience building ML systems&lt;/li&gt;&lt;li&gt;PyTorch, Kubernetes, Spark&lt;/li&gt;&lt;li&gt;Distributed systems at scale&lt;/li&gt;&lt;/ul&gt;"
+  },
+  {
+   "id": 103,
+   "title": "Data Analyst",
+   "updated_at": "2026-12-09T09:00:00-05:00",
+   "location": {
+    "name": "Chicago, IL"
+   },
+   "absolute_url": "https://boards.greenhouse.io/acme/jobs/103",
+   "content": "&lt;p&gt;Turn data into decisions for the finance team.&lt;/p&gt;&lt;h3&gt;Qualifications&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;1+ years of experience in data analysis&lt;/li&gt;&lt;li&gt;Strong SQL and Python (pandas)&lt;/li&gt;&lt;li&gt;Tableau or Power BI dashboards&lt;/li&gt;&lt;li&gt;Statistics and A/B testing&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Experience with dbt is a plus.&lt;/p&gt;"
+  },
+  {
+   "id": 104,
+   "title": "Account Executive",
+   "updated_at": "2026-12-09T09:00:00-05:00",
+   "location": {
+    "name": "Remote"
+   },
+   "absolute_url": "https://boards.greenhouse.io/acme/jobs/104",
+   "content": "&lt;p&gt;Sell our product.&lt;/p&gt;"
+  }
+ ],
+ "meta": {
+  "total": 4
+ }
+}
