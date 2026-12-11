@@ -117,7 +117,8 @@ what's waiting each morning (`python -m jobhunt summary` in a terminal).
 | `python -m jobhunt serve` | The dashboard |
 | `python -m jobhunt claude-setup` | Print the MCP server settings for Claude Desktop / Claude Code (optional) |
 | `python -m jobhunt eval [--model qwen2.5:7b]` | Check how well Ask Scout finds and sticks to the facts (see below) |
-| `python -m jobhunt learn [--save]` | Learn a score from the jobs you saved, applied to and hid, and compare it with the fixed one |
+| `python -m jobhunt learn [--save]` | Learn a score from the jobs you saved, applied to and hid, and compare it with the fixed one (`--history`, `--rollback`) |
+| `python -m jobhunt progress` | How Scout is learning from you, week by week |
 
 ## How scoring works
 
@@ -134,6 +135,15 @@ jobs and hidden at least 10, `python -m jobhunt learn` fits weights to your own
 choices and shows whether they rank your jobs better than the fixed ones above.
 `learn --save`, then `scoring: learned: true` in config.yaml, uses them for
 pass 1. The fixed score stays in the job's details for comparison.
+
+**Getting better as you use it (optional).** Turn on "Learn from my choices" in
+Settings and Scout retrains after each search once 10 more jobs are marked. It
+switches only when the new score ranks jobs it has never seen better than the
+current one, keeps every version (`learn --rollback` goes back), and returns to
+the fixed formula by itself if the learned one stops winning. Rate Ask Scout's
+answers with **Good answer** or **Wrong**; `eval --mine` re-checks them after
+every change. Everything stays on your computer. Details:
+[eval/LEARNING.md](eval/LEARNING.md).
 
 **Pass 2, the shortlist only.** A local model reads your resume and each of the
 top 20 postings side by side and returns a score with strengths, gaps and what
@@ -275,7 +285,13 @@ More test data, all free:
   `python -m jobhunt learn --pairs eval_data/fit/train.csv`; and about 13,000
   resumes under the MIT licence.
 
-The full plan is in [eval/PLAN.md](eval/PLAN.md).
+Answers you rate in Ask Scout become your own test questions:
+`python -m jobhunt eval --mine` (add `--model qwen2.5:7b` to re-ask them). With
+config.yaml present, every `eval` run is saved and compared with the last one,
+and anything that got worse is printed.
+
+The full plan is in [eval/PLAN.md](eval/PLAN.md); the feedback loop is in
+[eval/LEARNING.md](eval/LEARNING.md).
 
 ## License
 

@@ -73,4 +73,15 @@
   {% endfor %}
 </div>
 {% endif %}
+{% if learning %}
+{% set lab = learning.labels %}{% set wk = learning.weeks[-1] if learning.weeks else none %}
+<div class="section-title" style="margin-top:44px"><h2>Getting <em>better</em></h2><span class="kicker">learns from what you save, hide and rate</span></div>
+<div class="learning-grid">
+  <div><b>{{ lab.good }} / {{ lab.bad }}</b><span>jobs you kept / hid{% if lab.total < learning.needed.total %} · {{ learning.needed.total - lab.total }} more to train a score{% endif %}</span></div>
+  <div><b>{% if learning.scorer %}v{{ learning.scorer.version }}{% else %}Formula{% endif %}</b><span>{% if learning.scorer %}learned score, AUC {{ learning.scorer.auc_learned }} vs {{ learning.scorer.auc_formula }}{% if not learning.learned_on %} · not in use{% endif %}{% else %}fixed score in use{% endif %}</span></div>
+  <div><b>{% if wk and wk.top10 %}{{ (100 * wk.top10_kept / wk.top10)|round|int }}%{% else %}-{% endif %}</b><span>of top-10 jobs you judged this week were keepers</span></div>
+  <div><b>{% if learning.ask.up + learning.ask.down %}{{ (100 * learning.ask.up / (learning.ask.up + learning.ask.down))|round|int }}%{% else %}-{% endif %}</b><span>Ask Scout answers you rated good ({{ learning.ask.up + learning.ask.down }} rated)</span></div>
+</div>
+<p class="hint" style="margin-top:10px">{% if learning.learning_auto %}Scout retrains after each search once {{ learning.min_new_labels }} more jobs are marked, and only switches when the new score ranks jobs it never saw better.{% else %}Turn on "Learn from my choices" in <a href="/setup">Settings</a> to let Scout retrain its score by itself.{% endif %} Everything stays on this computer.</p>
+{% endif %}
 {% endblock %}

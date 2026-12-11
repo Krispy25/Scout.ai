@@ -122,6 +122,23 @@ Scout.ai, on 2026-12-10), MIT licensed.
   saved `learned_scorer.json` next to the database, and only after
   `learn` shows it beats the fixed formula on held-out jobs. The fixed score
   stays in `score_details.formula_score`.
+- **Scout improves with use** (2026-12-11, the maintainer: "more robust and more
+  accurate every time I use it"; plan in `eval/LEARNING.md`, code in
+  `feedback.py`). Every status change is logged in `events` with the score,
+  board rank and pass-1 features shown then (`db.set_status(..., by=you|claude|auto)`);
+  auto mode's own picks never become labels, and a job's latest choice wins.
+  Ask Scout answers are logged in `ask_turns` (`learning.log`, default on) and
+  rated Good answer / Wrong (+ correction) via `POST /assistant/feedback`;
+  `eval --mine` replays rated answers. Form fixes are counted (`FillReport.checked
+  / corrected`). Retraining (`feedback.retrain`, after each run when
+  `learning.auto` is on; Settings step 7 turns on both `learning.auto` and
+  `scoring.learned`) uses a fixed by-id held-out quarter that kept models never
+  train on; it promotes only if AUC beats the formula by `learning.margin` and
+  isn't below the score in use, retires the score in use when it falls below
+  the formula, keeps every candidate in `scorer_history/`, and `learn --rollback`
+  goes back one. `eval` runs are stored in `metrics` and compared with the last
+  run ("WORSE THAN LAST TIME"). `progress` / `GET /learning` / the To do page's
+  "Getting better" panel / MCP `learning_progress` show the trend. All local.
 - **Search and job titles:** Scout finds any kind of job, not only CS; what it
   fetches comes from the target titles in settings (titles guessed from a CS
   resume made it look CS-only). Search needs every word
@@ -219,6 +236,9 @@ jobhunt/
   evals.py     `jobhunt eval`: retrieval and answer checks over eval/golden.jsonl
   learn.py     `jobhunt learn`: logistic regression on pass-1 features, AUC and
                top-10 precision against the fixed formula; opt-in in pipeline.score
+  feedback.py  the feedback loop: logged choices/ratings/form fixes, guarded
+               retrain + history + rollback, replay of rated answers, metrics,
+               weekly progress (eval/LEARNING.md)
   resumes.py   resume versions: list, add, switch, remove
   server.py    FastAPI app: board, job pages, setup, resume, queue, Ask Scout,
                /status (polled by the page), hourly APScheduler sweep
@@ -237,8 +257,10 @@ jobhunt/
                MCP Python SDK 2.x (MCPServer) and 1.x (FastMCP)
   cli.py       python -m jobhunt init|fetch|score|deep|top|show|run [--every 60]
                | claude-setup (prints Claude Desktop / Claude Code settings)
-               | eval [--model] | learn [--pairs csv] [--save]
-eval/         PLAN.md (grounding, test data, scorer training, more jobs), golden.jsonl,
+               | eval [--model] [--mine] | learn [--pairs csv] [--save]
+               [--history] [--rollback] | progress [--json] [--forget]
+eval/         PLAN.md (grounding, test data, scorer training, more jobs),
+              LEARNING.md (the feedback loop), golden.jsonl,
               fixtures/ (made-up resume.txt and jobs.json; no real people)
 scripts/      get_eval_data.py (Hugging Face sets into eval_data/),
               build_usajobs_eval.py (public-domain USAJobs postings -> questions)
@@ -246,7 +268,8 @@ docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        129 pytest tests; network, Ollama and browsers are mocked;
+tests/        140 pytest tests (5 skip without a browser or real data); network,
+              Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
 
@@ -344,6 +367,10 @@ Test: `python -m pytest -q`.
 - The Hugging Face datasets couldn't be downloaded from the cloud workspace;
   `scripts/get_eval_data.py` and `learn --pairs` on them are untested on the
   real files (column names taken from the dataset pages).
+- The feedback loop (2026-12-11) is tested with fake data only: check the
+  "Good answer / Wrong" buttons and the "Getting better" panel in a real
+  browser (light and dark; no screenshot could be taken in the cloud), and
+  watch `python -m jobhunt progress` over the first weeks of real use.
 - USAJobs "Pay:" and "Closes:" lines come from the API docs' field names
   (PositionRemuneration, ApplicationCloseDate); not yet seen on a live response.
 - Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.

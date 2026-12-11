@@ -88,6 +88,23 @@ def score(conn, cfg: dict, resume: str, rescore_all: bool = False, ollama: Ollam
     return len(rows), matcher.name + ("+learned" if model is not None else "")
 
 
+def learn_step(conn, cfg: dict, resume: str, ollama: Ollama | None = None) -> str | None:
+    """After a run: retrain the learned score if learning.auto is on and enough new jobs are
+    marked. A new winner (or going back to the formula) re-scores the board when the learned
+    score is in use. Returns a line for the run summary, or None when nothing was checked."""
+    from . import feedback
+    if not (cfg.get("learning") or {}).get("auto"):
+        return None
+    try:
+        rep = feedback.retrain(conn, cfg)
+    except Exception as e:  # learning must never break the hourly run
+        log.warning("retraining failed: %s", e)
+        return f"learning skipped: {e}"
+    if rep["action"] in ("promoted", "retired") and (cfg.get("scoring") or {}).get("learned"):
+        score(conn, cfg, resume, rescore_all=True, ollama=ollama)
+    return None if rep["action"] == "wait" else f"learned score {rep['action']}"
+
+
 def deep(conn, cfg: dict, resume: str, ollama: Ollama, top_n: int | None = None, on_job=None) -> tuple[int, str | None]:
     """Deep-score the shortlist. Returns (count, problem or None)."""
     dcfg = cfg.get("deep") or {}
@@ -260,6 +277,9 @@ def start_apply(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, head
 def finish_apply(conn, session, submitted: bool) -> None:
     """You're done with the form: remember your answers, record what happened."""
     rep = session.finish()
+    if rep is not None and getattr(rep, "checked", 0):
+        from . import feedback
+        feedback.log_form(conn, session.job_id, rep.checked, rep.corrected)
     if submitted:
         db.set_status(conn, session.job_id, "applied")
         db.set_application_state(conn, session.job_id, "submitted")

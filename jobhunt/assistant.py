@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from urllib.parse import urlencode
 
 from . import db, rag
@@ -326,11 +327,12 @@ def _source_view(c: rag.Chunk) -> dict:
 
 
 def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
-        history: list[dict] | None = None, job_id: str | None = None) -> dict:
+        history: list[dict] | None = None, job_id: str | None = None, record: bool = True) -> dict:
     """One chat turn.
 
     Returns {"reply", "actions": [button, ...], "sources": [{label, kind, url?}], "answered": bool,
-    "offline": bool, "check": str}. "answered" is False when Scout refused rather than guess.
+    "offline": bool, "check": str, "turn_id": int | None}. "answered" is False when Scout refused
+    rather than guess. turn_id lets you rate the answer (feedback.vote); record=False for replays.
     """
     message = (message or "").strip()[:2000]
     if not message:
@@ -348,6 +350,7 @@ def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
         role = "assistant" if h.get("role") == "assistant" else "user"
         msgs.append({"role": role, "content": str(h.get("content", ""))[:2000]})
     msgs.append({"role": "user", "content": message})
+    started = time.time()
     try:
         out = ollama.chat(model, msgs, temperature=0.0)
     except Exception as e:  # a bad or slow reply shouldn't break the page
@@ -370,5 +373,10 @@ def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
         if v["label"] not in labels:
             labels.add(v["label"])
             views.append(v)
-    return {"reply": (g["reply"] or "Sorry, I don't have an answer for that.")[:1500], "actions": actions[:3],
-            "sources": views[:4], "answered": g["answered"], "offline": False, "check": g["check"]}
+    res = {"reply": (g["reply"] or "Sorry, I don't have an answer for that.")[:1500], "actions": actions[:3],
+           "sources": views[:4], "answered": g["answered"], "offline": False, "check": g["check"], "turn_id": None}
+    if record:
+        from . import feedback
+        res["turn_id"] = feedback.log_turn(conn, cfg, message, job_id, res, [c.id for c in sources],
+                                           [c.id for c in g["sources"]], model, time.time() - started)
+    return res

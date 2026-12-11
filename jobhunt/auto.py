@@ -112,7 +112,7 @@ def run(conn, cfg: dict, ollama=None, headless: bool = True) -> AutoReport:
                 continue
             s.finish(submit=True)
             if s.submit_clicked:
-                db.set_status(conn, jid, "applied")
+                db.set_status(conn, jid, "applied", by="auto")
                 db.set_application_state(conn, jid, "submitted", "auto: sent by auto mode")
                 out.sent.append(jid)
             else:

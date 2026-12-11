@@ -198,3 +198,6 @@ is which titles and companies Scout asks about. Next steps, in order:
    career-page scraper (part 5).
 5. Once you've marked 30 or more jobs, `learn` on your own board and switch
    `scoring.learned` on if it wins.
+6. Done (2026-12-11): the feedback loop, so Scout improves with use: logged
+   choices, Good answer / Wrong ratings, guarded retraining with history and
+   rollback, `eval --mine`, `progress`. See [LEARNING.md](LEARNING.md).

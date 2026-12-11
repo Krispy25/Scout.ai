@@ -219,8 +219,37 @@
         }
         d.appendChild(box);
       }
+      if (m.turn_id && !m.thinking) d.appendChild(rateBox(m));
       log.appendChild(d); log.scrollTop = log.scrollHeight;
       return d;
+    };
+    // Good answer / Wrong: rated answers become Scout's own test questions (python -m jobhunt eval --mine)
+    const rate = async (m, vote, correction) => {
+      const r = await fetch('/assistant/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ turn_id: m.turn_id, vote, correction: correction || '' }) });
+      if (!r.ok) throw new Error(r.status);
+      m.vote = vote; save();
+    };
+    const rateBox = (m) => {
+      const box = document.createElement('div'); box.className = 'rate';
+      const done = (text) => { box.textContent = ''; const n = document.createElement('span'); n.className = 'note'; n.textContent = text; box.appendChild(n); };
+      if (m.vote) { done(m.vote > 0 ? 'You marked this answer good.' : 'You marked this answer wrong. Thanks, Scout will test itself on it.'); return box; }
+      const good = document.createElement('button'); good.type = 'button'; good.className = 'btn sm'; good.textContent = 'Good answer';
+      const bad = document.createElement('button'); bad.type = 'button'; bad.className = 'btn sm'; bad.textContent = 'Wrong';
+      const fail = () => done("Couldn't save that. Is Scout still running?");
+      good.addEventListener('click', () => rate(m, 1).then(() => done('Thanks. Scout will check this answer stays right.')).catch(fail));
+      bad.addEventListener('click', () => {
+        box.textContent = '';
+        const f = document.createElement('form'); f.className = 'fix';
+        const i = document.createElement('input'); i.type = 'text'; i.maxLength = 500;
+        i.placeholder = 'What is the right answer? (optional)'; i.setAttribute('aria-label', 'The right answer');
+        const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Save';
+        f.append(i, b); box.appendChild(f); i.focus();
+        f.addEventListener('submit', e => { e.preventDefault(); b.disabled = true;
+          rate(m, -1, i.value).then(() => done('Thanks. Scout will test itself on this question from now on.')).catch(fail); });
+      });
+      box.append(good, bad);
+      return box;
     };
     history.forEach(bubble);
 
@@ -251,7 +280,7 @@
     const send = async (text) => {
       text = (text || '').trim();
       if (!text) return;
-      const past = history.map(m => ({ role: m.role, content: m.content }));
+      const past = history.map(m => ({ role: m.role, content: m.content }));  // ratings stay out of the prompt
       const mine = { role: 'user', content: text };
       history.push(mine); save(); bubble(mine);
       input.value = '';
@@ -268,7 +297,7 @@
         else {
           const out = await r.json();
           m = out && out.reply
-            ? { role: 'assistant', content: out.reply, actions: (out.actions || []).filter(Boolean), sources: out.sources || [], offline: out.offline }
+            ? { role: 'assistant', content: out.reply, actions: (out.actions || []).filter(Boolean), sources: out.sources || [], offline: out.offline, turn_id: out.turn_id || null }
             : { role: 'assistant', content: 'The local model sent back an empty answer. Try asking again.', offline: true };
         }
       } catch (e) {

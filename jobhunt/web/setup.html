@@ -127,6 +127,17 @@
     </div>
   </section>
 
+  <section class="panel step">
+    <div class="num">7</div>
+    <div>
+      {% set learning = raw.learning or {} %}
+      <h2>Learn from my choices <span class="chip" style="vertical-align:middle">off by default</span></h2>
+      <p>Scout notes which jobs you save, apply to and hide. With this on, after each search it trains a new score from those choices and switches to it only if it ranks jobs it never saw better than the current one. Every version is kept, so you can go back (<code>python -m jobhunt learn --rollback</code>). Nothing leaves this computer.</p>
+      <input type="hidden" name="learn_form" value="1">
+      <label class="switch"><input type="checkbox" name="learn_enabled" {% if learning.auto %}checked{% endif %}> Retrain and use the learned score</label>
+    </div>
+  </section>
+
   <div class="panel savebar">
     <span class="muted small">Saving starts a new search right away.</span>
     <button class="btn primary">{{ icon("search") }} {% if resume_ok %}Save and search{% else %}Save and find jobs{% endif %}</button>

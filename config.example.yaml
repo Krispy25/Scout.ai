@@ -104,12 +104,23 @@ scoring:
   embeddings: auto
   embed_model: nomic-embed-text
   # Use a score learned from the jobs you saved, applied to and hid
-  # (python -m jobhunt learn --save). Off until you've trained one.
+  # (python -m jobhunt learn --save, or learning.auto below). Off until you've trained one.
   learned: false
   # Skills the built-in list doesn't know. Name: [regex, ...] or Name: [] to match the name itself
   extra_skills:
     # latex: []
     # sports analytics: ["sports analytics", "sports data"]
+
+# Getting better as you use it (eval/LEARNING.md). Everything stays on this computer.
+learning:
+  # Retrain the learned score after each search once enough new jobs are marked.
+  # A new score is used only if it beats the fixed formula and the one in use on jobs
+  # it never saw. Settings > "Learn from my choices" turns this and scoring.learned on.
+  auto: false
+  min_new_labels: 10   # newly marked jobs before the next check
+  margin: 0.01         # how much better (AUC) a new score must be than the fixed formula
+  # Keep Ask Scout questions so you can rate answers and re-test them (eval --mine)
+  log: true
 
 # Who does the careful thinking:
 #   ollama = a free local model on this computer (default)

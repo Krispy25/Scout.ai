@@ -14,7 +14,10 @@
   summary            what happened in the last 24 hours, and what's waiting on you
   serve              open the dashboard at http://localhost:8765 (keeps fetching hourly)
   eval [--model M]   measure Ask Scout on the test set in eval/ (retrieval, accuracy, made-up answers)
-  learn [--save]     train the score on jobs you saved, applied to or hid (or --pairs file.csv)
+  eval --mine        check the Ask Scout answers you rated (good / wrong) against today's Scout
+  learn [--save]     train the score on jobs you saved, applied to or hid (or --pairs file.csv);
+                     --history lists every version, --rollback goes back one
+  progress           how Scout is learning: marked jobs, learned score, week-by-week accuracy
 """
 
 from __future__ import annotations
@@ -85,6 +88,9 @@ def _cycle(cfg, conn, ollama, do_deep: bool) -> None:
     resume = load_resume(cfg["resume"])
     n, backend = pipeline.score(conn, cfg, resume, ollama=ollama)
     print(f"         scored {n} jobs ({backend})")
+    learned = pipeline.learn_step(conn, cfg, resume, ollama)
+    if learned:
+        print(f"         {learned}")
     if do_deep:
         done, problem = pipeline.deep(
             conn, cfg, resume, ollama,
@@ -99,7 +105,22 @@ def _cycle(cfg, conn, ollama, do_deep: bool) -> None:
 
 
 def _learn(args, cfg: dict | None, conn=None) -> int:
-    from . import learn
+    from . import feedback, learn
+    cfg = cfg or {"database": "jobs.db"}
+    if args.rollback:
+        print(feedback.rollback(conn, cfg)["message"])
+        print("Re-score the board with: python -m jobhunt score --all")
+        return 0
+    if args.history:
+        hist = feedback.history(cfg)
+        cur = (learn.current(cfg) or {}).get("version")
+        if not hist:
+            print("No learned scores checked yet.")
+        for h in hist:
+            mark = "  <- in use" if h.get("version") == cur else ""
+            print(f"v{h.get('version')}  {(h.get('at') or '')[:16]}  {h.get('verdict'):<8}  AUC {h.get('auc_learned')} "
+                  f"vs formula {h.get('auc_formula')}  ({h.get('n_train')} trained, {h.get('n_test')} held out){mark}")
+        return 0
     if args.pairs:
         print(f"Scoring the pairs in {args.pairs} ...")
         X, y, ids = learn.labels_from_pairs(args.pairs, potential=args.potential, limit=args.limit)
@@ -120,12 +141,62 @@ def _learn(args, cfg: dict | None, conn=None) -> int:
     if not args.save:
         print("Run again with --save to keep it." if res["better"] else "The fixed formula is as good or better; keeping it.")
         return 0
-    if not res["better"]:
-        print("Not saved: the learned score didn't beat the fixed formula.")
+    rep = feedback.retrain(conn, cfg, X, y, ids, force=True, source="pairs" if args.pairs else "board")
+    print(rep["message"])
+    if rep["action"] == "promoted":
+        print(f"Saved {learn.model_path(cfg)} (version {rep['version']}). Turn it on with  scoring: learned: true  "
+              "in config.yaml, then: python -m jobhunt score --all. Undo with: python -m jobhunt learn --rollback")
+    return 0
+
+
+def _progress(args, cfg: dict, conn) -> int:
+    from . import feedback
+    if args.forget:
+        n = feedback.forget(conn)
+        print(f"Deleted {n['events']} logged choices and {n['ask_turns']} Ask Scout questions. "
+              "Your jobs, statuses and scores are untouched.")
         return 0
-    path = learn.model_path(cfg or {"database": "jobs.db"})
-    path.write_text(json.dumps(res["model"], indent=1))
-    print(f"Saved {path}. Turn it on with  scoring: learned: true  in config.yaml, then: python -m jobhunt score --all")
+    p = feedback.progress(conn, cfg)
+    print(json.dumps(p, indent=1) if args.json else feedback.progress_text(p))
+    return 0
+
+
+def _eval(args) -> int:
+    from . import evals, feedback
+    have_cfg = Path(args.config).exists()
+    if args.mine:
+        if not have_cfg:
+            print("--mine checks the answers you rated in Ask Scout, so it needs your config.yaml.")
+            return 1
+        from .assistant import pick_embedder
+        cfg = config.load(args.config)
+        conn = db.connect(cfg["database"])
+        ollama = Ollama(args.ollama_url or cfg["ollama_url"])
+        embedder = pick_embedder(ollama, conn, cfg) if args.embeddings != "off" and ollama.available() else None
+        rep = feedback.replay(conn, cfg, load_resume(cfg["resume"]), ollama, args.model, embedder)
+        print(feedback.replay_text(rep, args.model))
+        if rep["summary"]["cases"]:
+            prev = feedback.last_metric(conn, "mine", args.model or "retrieval")
+            feedback.record_metric(conn, "mine", rep["summary"], args.model or "retrieval")
+            for w in feedback.compare(prev, rep["summary"]):
+                print("WORSE THAN LAST TIME: " + w)
+        return 0
+    kw = {"golden": args.golden} if args.golden else {}
+    r = evals.run(model=args.model, ollama_url=args.ollama_url or "http://localhost:11434", jobs_files=args.jobs,
+                  embeddings=args.embeddings, out=args.out, **kw)
+    print(r["markdown"])
+    print(f"Saved {args.out} (and {Path(args.out).with_suffix('.json')})")
+    if have_cfg and not args.golden and not args.jobs:  # keep a history to spot regressions
+        cfg = config.load(args.config)
+        conn = db.connect(cfg["database"])
+        note = f"{args.model or 'retrieval'}|{r['summary'].get('search')}"
+        prev = feedback.last_metric(conn, "golden", note)
+        feedback.record_metric(conn, "golden", r["summary"], note)
+        warnings = feedback.compare(prev, r["summary"])
+        for w in warnings:
+            print("WORSE THAN LAST TIME: " + w)
+        if prev and not warnings:
+            print(f"No measure got worse since the last run ({prev['at'][:10]}).")
     return 0
 
 
@@ -152,7 +223,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
     p = sub.add_parser("eval", help="measure Ask Scout's accuracy on the test set in eval/")
     p.add_argument("--model", help="also ask this local model every question, e.g. qwen2.5:7b")
-    p.add_argument("--ollama-url", default="http://localhost:11434")
+    p.add_argument("--ollama-url", default=None, help="default http://localhost:11434")
+    p.add_argument("--mine", action="store_true",
+                   help="check the answers you rated in Ask Scout instead of the built-in test set")
     p.add_argument("--golden", default=None, help="test questions (default eval/golden.jsonl)")
     p.add_argument("--jobs", action="append", default=[], help="extra postings (JSON) mixed in as distractors")
     p.add_argument("--embeddings", choices=["auto", "off"], default="auto")
@@ -163,6 +236,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="how to count 'Potential Fit' rows in --pairs")
     p.add_argument("--limit", type=int, default=0, help="use at most N pairs")
     p.add_argument("--save", action="store_true", help="keep the model if it beats the formula")
+    p.add_argument("--rollback", action="store_true", help="go back to the learned score before this one")
+    p.add_argument("--history", action="store_true", help="list every learned score Scout has checked")
+    p = sub.add_parser("progress", help="how Scout is learning from your choices and ratings")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--forget", action="store_true", help="delete the logged choices and Ask Scout questions")
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
     args = ap.parse_args(argv)
@@ -193,15 +271,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "eval":  # needs no config.yaml: it builds its own board from eval/fixtures
-        from . import evals
-        kw = {"golden": args.golden} if args.golden else {}
-        r = evals.run(model=args.model, ollama_url=args.ollama_url, jobs_files=args.jobs,
-                      embeddings=args.embeddings, out=args.out, **kw)
-        print(r["markdown"])
-        print(f"Saved {args.out} (and {Path(args.out).with_suffix('.json')})")
-        return 0
+        return _eval(args)
 
-    if args.cmd == "learn" and args.pairs:
+    if args.cmd == "learn" and args.pairs and not Path(args.config).exists():
         return _learn(args, None)
 
     if args.cmd == "serve":  # works before config.yaml exists: the dashboard sets it up
@@ -216,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "learn":
         return _learn(args, cfg, conn)
+    if args.cmd == "progress":
+        return _progress(args, cfg, conn)
 
     if args.cmd == "fetch":
         rep = pipeline.fetch(conn, cfg)

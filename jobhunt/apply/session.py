@@ -75,6 +75,8 @@ class FillReport:
     captcha: bool = False
     error: str | None = None
     learned: int = 0
+    checked: int = 0     # fields Scout filled and was sure of, read back when you finished
+    corrected: int = 0   # how many of those you changed (lower = Scout's answers are better)
     answers: list[Answer] = field(default_factory=list)
 
     @property
@@ -173,20 +175,31 @@ def fill_page(page, answers: list[Answer], highlight: bool = True,
     return rep
 
 
-def learn(page, answers: list[Answer], saved: SavedAnswers) -> int:
-    """Read the form back; remember what you typed or changed."""
+def learn(page, answers: list[Answer], saved: SavedAnswers, stats: dict | None = None) -> int:
+    """Read the form back; remember what you typed or changed.
+
+    stats (optional) gets "checked": text fields Scout filled on its own and was sure of,
+    and "corrected": how many of those you changed, so Scout can track form accuracy."""
     now = {(f.frame, f.jh): f for f in read_fields(page)}
     learned = 0
+    checked = corrected = 0
     for a in answers:
         f = now.get((a.field.frame, a.field.jh))
         if f is None or f.type == "file" or a.sensitive == "legal":
             continue
         val = f.value.strip() if isinstance(f.value, str) else f.value
+        mine = a.sure and a.source != "user" and isinstance(a.value, str) and a.value.strip()
+        if mine:
+            checked += 1
+            corrected += bool(val) and val != a.value.strip()
         if val and val != (a.value if isinstance(a.value, str) else None):
             saved.set(a.field.label, val)
             learned += 1
     if learned:
         saved.save()
+    if stats is not None:
+        stats["checked"] = stats.get("checked", 0) + checked
+        stats["corrected"] = stats.get("corrected", 0) + corrected
     return learned
 
 
@@ -311,7 +324,10 @@ class ApplySession(threading.Thread):
                             continue
                         if cmd == "finish":
                             if ctx.pages:
-                                self.report.learned += learn(page, answers, self.saved)
+                                stats: dict = {}
+                                self.report.learned += learn(page, answers, self.saved, stats)
+                                self.report.checked = stats.get("checked", 0)
+                                self.report.corrected = stats.get("corrected", 0)
                                 if arg:
                                     self.submit_clicked = click_submit(page)
                             break

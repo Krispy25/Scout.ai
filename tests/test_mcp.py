@@ -117,7 +117,7 @@ def test_mcp_server_over_stdio(tools, tmp_path):
         assert names == {"refresh_jobs", "search_jobs", "get_job", "get_profile", "save_review",
                          "set_job_status", "tailor_resume", "start_application", "answer_fields",
                          "submit_application", "close_application", "list_applications",
-                         "daily_summary", "get_settings", "update_settings", "list_resumes", "use_resume"}
+                         "daily_summary", "learning_progress", "get_settings", "update_settings", "list_resumes", "use_resume"}
         send({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
               "params": {"name": "search_jobs", "arguments": {"limit": 2}}})
         res = recv(3)["result"]

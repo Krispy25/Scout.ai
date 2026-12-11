@@ -153,6 +153,14 @@ def build_server(tools: ScoutTools):
         return tools.daily_summary(hours)
 
     @server.tool()
+    def learning_progress() -> dict:
+        """How Scout is learning from the user: jobs they kept and hid, the learned score in use
+        (checked on held-out jobs), week-by-week accuracy, and their Ask Scout ratings.
+        Turning learning on is update_settings {"learning.auto": true, "scoring.learned": true},
+        after the user's yes."""
+        return tools.learning_progress()
+
+    @server.tool()
     def get_settings() -> dict:
         """Scout's settings: brain, profile (titles, locations, level), job sources, auto mode,
         applicant details used on forms, refresh interval, and which keys can be changed."""

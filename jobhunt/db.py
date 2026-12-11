@@ -44,6 +44,47 @@ CREATE TABLE IF NOT EXISTS applications (
     note          TEXT,
     applied_at    TEXT
 );
+
+-- what you did and what Scout showed at that moment (feedback.py); stays on this computer
+CREATE TABLE IF NOT EXISTS events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    at            TEXT NOT NULL,
+    kind          TEXT NOT NULL,     -- status | form
+    job_id        TEXT,
+    value         TEXT,              -- saved | applied | hidden | new, or JSON for forms
+    actor         TEXT,              -- you | claude | auto
+    score         REAL,              -- the score on screen when you acted
+    rank          INTEGER,           -- its place on the board then (1 = top)
+    features      TEXT               -- pass-1 numbers then (learn.FEATURES), JSON
+);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind, at);
+
+-- Ask Scout questions, the passages used, and your thumbs up / down
+CREATE TABLE IF NOT EXISTS ask_turns (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    at            TEXT NOT NULL,
+    question      TEXT NOT NULL,
+    job_id        TEXT,
+    reply         TEXT,
+    answered      INTEGER,
+    check_note    TEXT,
+    sent          TEXT,              -- JSON list of passage ids sent to the model
+    cited         TEXT,              -- JSON list of passage ids the answer cited
+    model         TEXT,
+    secs          REAL,
+    vote          INTEGER,           -- 1 good answer, -1 wrong, NULL not rated
+    correction    TEXT,              -- what you said the right answer is
+    voted_at      TEXT
+);
+
+-- eval results and scorer checks over time
+CREATE TABLE IF NOT EXISTS metrics (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    at            TEXT NOT NULL,
+    kind          TEXT NOT NULL,     -- golden | mine | scorer
+    note          TEXT,              -- model name, or what happened
+    data          TEXT NOT NULL      -- JSON
+);
 """
 
 
@@ -202,9 +243,12 @@ def application(conn: sqlite3.Connection, job_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM applications WHERE job_id=?", (job_id,)).fetchone()
 
 
-def set_status(conn: sqlite3.Connection, job_id: str, status: str) -> None:
+def set_status(conn: sqlite3.Connection, job_id: str, status: str, by: str = "you") -> None:
+    """by: who decided (you, claude for you, or auto mode). Only your choices teach the score."""
     if status not in ("new", "saved", "applied", "hidden"):
         raise ValueError(f"unknown status {status!r}")
+    from . import feedback  # late import: feedback uses this module
+    feedback.log_status(conn, job_id, status, by)
     conn.execute("UPDATE jobs SET status=? WHERE id=?", (status, job_id))
     conn.commit()
 

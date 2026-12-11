@@ -130,7 +130,7 @@ def answers(ollama, model: str, conn, resume: str, golden: list[dict]) -> list[d
     rows = []
     for g in golden:
         t = time.time()
-        out = assistant.ask(ollama, model, conn, EVAL_CFG, resume, g["question"], None, g.get("job"))
+        out = assistant.ask(ollama, model, conn, EVAL_CFG, resume, g["question"], None, g.get("job"), record=False)
         secs = time.time() - t
         r = grade(g, out)
         r.update({"id": g["id"], "type": g["type"], "answerable": g["answerable"], "secs": round(secs, 2), "reply": out.get("reply", ""),

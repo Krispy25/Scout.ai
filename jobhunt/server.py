@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config as config_mod
-from . import assistant, auto, db, pipeline, render
+from . import assistant, auto, db, feedback, pipeline, render
 from . import resume_struct as rs
 from . import resumes
 from .llm import Ollama
@@ -101,6 +101,9 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
                 db.clear_deep(cn)
             n, backend = pipeline.score(cn, c, resume, rescore_all=rescore, ollama=ollama)
             parts.append(f"scored {n} ({backend})")
+            learned = pipeline.learn_step(cn, c, resume, ollama)
+            if learned:
+                parts.append(learned)
             if (c.get("deep") or {}).get("enabled", True):
                 done, problem = pipeline.deep(cn, c, resume, ollama)
                 parts.append(f"deep-scored {done}" if not problem else f"deep score skipped: {problem}")
@@ -330,7 +333,12 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             return RedirectResponse("/setup", status_code=303)
         cn = conn()
         c = cfg()
-        return page(request, "queue.html", nav="queue", queue=[dict(r) for r in auto.queue(cn)],
+        try:
+            learning = feedback.progress(cn, c)
+        except Exception:  # never let the numbers break the page
+            log.exception("learning progress failed")
+            learning = None
+        return page(request, "queue.html", nav="queue", queue=[dict(r) for r in auto.queue(cn)], learning=learning,
                     log=[dict(r) for r in auto.log_rows(cn)], summary=auto.summary(cn),
                     auto_cfg=c.get("auto") or {}, sent_today=auto.sent_today(cn))
 
@@ -388,6 +396,24 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         history = body.get("history") if isinstance(body.get("history"), list) else []
         return assistant.ask(Ollama(c["ollama_url"]), model, conn(), c, resume_text,
                              str(body.get("message") or ""), history, job_id)
+
+    @app.post("/assistant/feedback")
+    async def assistant_feedback(request: Request):
+        """Good answer / Wrong (with an optional correction) under an Ask Scout answer."""
+        body = await request.json()
+        try:
+            turn = int(body.get("turn_id"))
+            ok = feedback.vote(conn(), turn, int(body.get("vote")), str(body.get("correction") or ""))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "turn_id and vote (1 or -1) are needed")
+        if not ok:
+            raise HTTPException(404, "That answer isn't in Scout's log any more")
+        return {"ok": True}
+
+    @app.get("/learning")
+    def learning():
+        """How Scout is learning from you (the same numbers as python -m jobhunt progress)."""
+        return feedback.progress(conn(), cfg())
 
     @app.get("/status")
     def status():
@@ -523,6 +549,10 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         if "ap_email" in form:  # the applicant section was on the page
             ap["eeo"] = {**(ap.get("eeo") or {}), "default": "decline" if "ap_eeo_decline" in form else "ask"}
         raw["applicant"] = ap
+        if "learn_form" in form:  # one switch: retrain after each run and use the winner
+            on = "learn_enabled" in form
+            raw.setdefault("learning", {})["auto"] = on
+            raw.setdefault("scoring", {})["learned"] = on
         auto = raw.setdefault("auto", {})
         auto["enabled"] = "auto_enabled" in form
         auto["min_score"] = int(form.get("auto_min_score") or 85)

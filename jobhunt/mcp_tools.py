@@ -65,6 +65,7 @@ EDITABLE = {
     "sources.greenhouse": list, "sources.lever": list, "sources.ashby": list, "sources.careers": list,
     "auto.enabled": bool, "auto.min_score": (int, float), "auto.daily_cap": int,
     "server.every_minutes": int,
+    "learning.auto": bool, "scoring.learned": bool, "learning.log": bool,
 }
 APPLICANT_KEYS = ("first_name", "last_name", "email", "phone", "linkedin", "github", "website",
                   "location", "school", "degree", "major", "graduation", "work_authorized",
@@ -194,7 +195,7 @@ class ScoutTools:
         if status not in STATUSES:
             raise ValueError(f"status must be one of {', '.join(STATUSES)}")
         row = self._row(job_id)
-        db.set_status(self.conn, row["id"], status)
+        db.set_status(self.conn, row["id"], status, by="claude")
         return {"id": row["id"], "status": status}
 
     @_locked
@@ -282,7 +283,7 @@ class ScoutTools:
         s.finish(submit=True)
         self.sessions.pop(row["id"], None)
         if s.submit_clicked:
-            db.set_status(self.conn, row["id"], "applied")
+            db.set_status(self.conn, row["id"], "applied", by="claude")
             db.set_application_state(self.conn, row["id"], "submitted", "sent from Claude")
             return {"submitted": True, "id": row["id"], "optional_left_empty": left_empty,
                     "learned_answers": s.report.learned if s.report else 0}
@@ -322,6 +323,13 @@ class ScoutTools:
         s = auto.summary(self.conn, since_hours=int(hours))
         s["text"] = auto.summary_text(s)
         return s
+
+    @_locked
+    def learning_progress(self) -> dict:
+        from . import feedback
+        p = feedback.progress(self.conn, self.cfg)
+        p["text"] = feedback.progress_text(p)
+        return p
 
     # ---------- settings and resumes ----------
 

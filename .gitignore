@@ -24,3 +24,4 @@ __pycache__/
 /eval/report.md
 /eval/report.json
 learned_scorer.json
+scorer_history/

@@ -58,17 +58,49 @@ def features(details: dict, score: float | None) -> list[float]:
 
 # ---------- data ----------
 
+def formula_of(details: dict, score: float | None) -> float | None:
+    """The fixed-formula score. With the learned score on, jobs.score holds the learned
+    one and the formula's is kept in score_details.formula_score."""
+    d = details or {}
+    return d["formula_score"] if d.get("formula_score") is not None else score
+
+
 def labels_from_board(conn) -> tuple[list[list[float]], list[int], list[str]]:
+    """Good fit = you saved or applied (or filled the form); bad fit = you hid it.
+
+    Your latest choice on a job counts (moving it back to New un-labels it). Auto mode's
+    own applications don't count: they'd teach the score to trust itself. A job whose
+    scores were cleared (its posting changed) uses the numbers saved when you marked it.
+    """
+    mine: dict[str, tuple[str, str | None]] = {}
+    for r in conn.execute("SELECT job_id, value, features FROM events WHERE kind='status' "
+                          "AND COALESCE(actor, 'you') != 'auto' ORDER BY id"):
+        mine[r["job_id"]] = (r["value"], r["features"])
     rows = conn.execute(
-        "SELECT j.id, j.status, j.score, j.score_details, a.state FROM jobs j "
-        "LEFT JOIN applications a ON a.job_id = j.id WHERE j.score IS NOT NULL").fetchall()
+        "SELECT j.id, j.status, j.score, j.score_details, a.state, a.note FROM jobs j "
+        "LEFT JOIN applications a ON a.job_id = j.id").fetchall()
     X, y, ids = [], [], []
     for r in rows:
-        good = r["status"] in ("saved", "applied") or r["state"] in ("submitted", "filled")
-        bad = r["status"] == "hidden"
+        auto_sent = (r["note"] or "").startswith("auto")
+        if r["id"] in mine:
+            value = mine[r["id"]][0]
+            good, bad = value in ("saved", "applied"), value == "hidden"
+        else:   # marked before Scout kept a log of your choices
+            good = r["status"] == "saved" or (not auto_sent and (
+                r["status"] == "applied" or r["state"] in ("submitted", "filled")))
+            bad = r["status"] == "hidden"
         if not (good or bad):
             continue
-        X.append(features(json.loads(r["score_details"] or "{}"), r["score"]))
+        if r["score"] is not None:
+            d = json.loads(r["score_details"] or "{}")
+            x = features(d, formula_of(d, r["score"]))
+        elif r["id"] in mine and mine[r["id"]][1]:
+            x = json.loads(mine[r["id"]][1])
+        else:
+            continue
+        if len(x) != len(FEATURES):
+            continue
+        X.append(x)
         y.append(1 if good else 0)
         ids.append(r["id"])
     return X, y, ids
@@ -164,9 +196,18 @@ def _top_precision(y, s, k=10) -> float:
     return sum(y[i] for i in top) / max(len(top), 1)
 
 
-def evaluate(X, y, ids, test_share: float = 0.25, **kw) -> dict:
+TEST_SHARE = 0.25
+
+
+def held_out(job_id: str, share: float = TEST_SHARE) -> bool:
+    """Is this job in the test part? Decided by its id alone, so a job never changes sides
+    and a saved model has never seen the jobs it's checked on."""
+    return int(hashlib.sha1(job_id.encode()).hexdigest(), 16) % 1000 < share * 1000
+
+
+def evaluate(X, y, ids, test_share: float = TEST_SHARE, **kw) -> dict:
     """Train on most jobs, test on the rest (split by id, so it's the same split every run)."""
-    test = [int(hashlib.sha1(i.encode()).hexdigest(), 16) % 1000 < test_share * 1000 for i in ids]
+    test = [held_out(i, test_share) for i in ids]
     Xtr = [x for x, t in zip(X, test) if not t]
     ytr = [v for v, t in zip(y, test) if not t]
     Xte = [x for x, t in zip(X, test) if t]
@@ -198,8 +239,14 @@ def model_path(cfg: dict) -> Path:
 
 
 def load(cfg: dict) -> dict | None:
+    """The learned scorer in use, or None (scoring.learned off, or none promoted yet)."""
     if not (cfg.get("scoring") or {}).get("learned"):
         return None
+    return current(cfg)
+
+
+def current(cfg: dict) -> dict | None:
+    """The promoted model on disk, whether or not it's switched on."""
     p = model_path(cfg)
     if not p.exists():
         return None
