@@ -284,6 +284,124 @@ def fetch_jobspy(client, opts: dict, profile: dict) -> list[Job]:
     return list(jobs.values())
 
 
+# ---------- free job sites that need no key (on by default) ----------
+# Each asks for credit and a link back: jobs keep the site's own page as their
+# link, extra.site names the source, and they're never auto-applied to.
+
+_LAST_RUN: dict[str, float] = {}
+
+
+def _not_too_often(name: str, minutes: float) -> bool:
+    """Some free APIs ask for at most one sync an hour; skip quietly if called sooner."""
+    import time
+    now = time.time()
+    if now - _LAST_RUN.get(name, 0) < minutes * 60:
+        return False
+    _LAST_RUN[name] = now
+    return True
+
+
+def _iso_from_unix(v) -> str:
+    try:
+        return datetime.fromtimestamp(float(v), tz=timezone.utc).isoformat()
+    except (TypeError, ValueError, OSError):
+        return ""
+
+
+def fetch_himalayas(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
+    """Himalayas remote jobs (himalayas.app/jobs/api): no key, shared rate limit."""
+    jobs: dict[str, Job] = {}
+    titles = {w for w, _ in _searches(profile, opts)}
+    for what in sorted(titles):
+        for page in range(1, int(opts.get("pages", 2)) + 1):
+            params = {"q": what, "page": page}
+            if opts.get("country"):
+                params["country"] = opts["country"]
+            data = _get_json(client, "https://himalayas.app/jobs/api/search", params)
+            rows = data.get("jobs") or data.get("data") or [] if isinstance(data, dict) else []
+            for r in rows:
+                jid = str(r.get("guid") or r.get("applicationLink") or "")
+                if not jid or not r.get("title"):
+                    continue
+                where = ", ".join(r.get("locationRestrictions") or []) or "Worldwide"
+                link = r.get("applicationLink") or ""
+                jobs[jid] = Job(
+                    source="himalayas", company=str(r.get("companyName") or "unknown"), source_id=jid,
+                    title=str(r["title"]), location=f"Remote ({where})", url=link, apply_url=link,
+                    description=html_to_text(r.get("description") or r.get("excerpt")),
+                    posted_at=_iso_from_unix(r.get("pubDate")), remote=True,
+                    extra={"site": "Himalayas", "manual_apply": True},
+                )
+            if len(rows) < 20:
+                break
+    return list(jobs.values())
+
+
+def fetch_themuse(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
+    """The Muse (themuse.com/developers/api/v2): no key needed, 500 requests an hour.
+    It has no keyword search, so Scout reads the newest pages for your places and
+    keeps the titles you want (the filters do that after fetching)."""
+    jobs: dict[str, Job] = {}
+    places = [w for _, w in _searches(profile, opts) if w] or [""]
+    places = list(dict.fromkeys(places))
+    if (profile or {}).get("remote_ok", True):
+        places.append("Flexible / Remote")
+    for where in places:
+        for page in range(int(opts.get("pages", 10))):
+            params: dict = {"page": page, "descending": "true"}
+            if where:
+                params["location"] = where
+            if opts.get("api_key"):
+                params["api_key"] = opts["api_key"]
+            data = _get_json(client, "https://www.themuse.com/api/public/jobs", params)
+            rows = data.get("results") or []
+            for r in rows:
+                jid = str(r.get("id") or "")
+                if not jid:
+                    continue
+                locs = ", ".join(x.get("name", "") for x in (r.get("locations") or []) if x.get("name"))
+                link = (r.get("refs") or {}).get("landing_page") or ""
+                jobs[jid] = Job(
+                    source="themuse", company=str((r.get("company") or {}).get("name") or "unknown"),
+                    source_id=jid, title=str(r.get("name") or ""), location=locs, url=link, apply_url=link,
+                    description=html_to_text(r.get("contents")), posted_at=str(r.get("publication_date") or ""),
+                    remote="remote" in locs.lower() or "flexible" in locs.lower(),
+                    extra={"site": "The Muse", "manual_apply": True,
+                           "level": ", ".join(x.get("name", "") for x in (r.get("levels") or []))},
+                )
+            if page + 1 >= int(data.get("page_count") or 0) or not rows:
+                break
+    return list(jobs.values())
+
+
+def fetch_jobicy(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
+    """Jobicy remote jobs (jobicy.com/api/jobs): no key; at most one sync an hour."""
+    if not _not_too_often("jobicy", 60):
+        return []
+    jobs: dict[str, Job] = {}
+    for what in sorted({w for w, _ in _searches(profile, opts)}):
+        tag = what[:50]
+        if len(tag) < 3:
+            continue
+        params = {"count": int(opts.get("count", 50)), "tag": tag}
+        if opts.get("geo"):
+            params["geo"] = opts["geo"]
+        data = _get_json(client, "https://jobicy.com/api/jobs", params)
+        for r in data.get("jobs") or []:
+            jid = str(r.get("id") or r.get("url") or "")
+            if not jid or not r.get("jobTitle"):
+                continue
+            geo = str(r.get("jobGeo") or "Anywhere")
+            jobs[jid] = Job(
+                source="jobicy", company=str(r.get("companyName") or "unknown"), source_id=jid,
+                title=html_to_text(r["jobTitle"]), location=f"Remote ({geo})", url=r.get("url") or "",
+                apply_url=r.get("url") or "", description=html_to_text(r.get("jobDescription")),
+                posted_at=str(r.get("pubDate") or ""), remote=True,
+                extra={"site": "Jobicy", "manual_apply": True},
+            )
+    return list(jobs.values())
+
+
 def _searches(profile: dict, opts: dict) -> list[tuple[str, str]]:
     """One search per title per place (and once for remote). Kept small on purpose."""
     titles = opts.get("titles") or (profile or {}).get("target_titles") or []
@@ -298,7 +416,11 @@ def _searches(profile: dict, opts: dict) -> list[tuple[str, str]]:
 BOARD_SOURCES = set(FETCHERS)
 # sources whose page lists every open job, so a job missing from it has closed
 LISTING_SOURCES = BOARD_SOURCES | {"careers"}
-SEARCHERS = {"adzuna": fetch_adzuna, "usajobs": fetch_usajobs, "jobspy": fetch_jobspy}
+SEARCHERS = {"adzuna": fetch_adzuna, "usajobs": fetch_usajobs, "jobspy": fetch_jobspy,
+             "himalayas": fetch_himalayas, "themuse": fetch_themuse, "jobicy": fetch_jobicy}
+# free, no key, on unless config turns them off
+KEYLESS = ("himalayas", "themuse", "jobicy")
+KEYLESS_ON_BY_DEFAULT = True   # tests turn this off so they only hit what they list
 
 
 def fetch_all(sources: dict, client: httpx.Client | None = None,
@@ -311,9 +433,13 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
     )
     jobs: list[Job] = []
     skipped: list[str] = []
+    sources = dict(sources or {})
+    for name in KEYLESS if KEYLESS_ON_BY_DEFAULT else ():  # on even when config doesn't list them
+        if sources.get(name) is None:
+            sources[name] = {}
     try:
         done_boards = set()
-        for source, boards in (sources or {}).items():
+        for source, boards in sources.items():
             if source == "careers":
                 continue  # after the boards, so boards they link to aren't read twice
             if source in SEARCHERS:
@@ -341,7 +467,7 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
                 except (httpx.HTTPError, ValueError) as e:
                     log.warning("%s/%s skipped: %s", source, board, e)
                     skipped.append(f"{source}/{board}")
-        pages = (sources or {}).get("careers") or []
+        pages = sources.get("careers") or []
         if pages:
             jobs.extend(_fetch_career_pages(client, pages, done_boards, skipped, data_dir))
     finally:
@@ -398,7 +524,8 @@ def _has_keys(source: str, opts: dict) -> bool:
 
 # ---------- the same job on several sites ----------
 
-_PRIORITY = {"greenhouse": 0, "lever": 0, "ashby": 0, "careers": 1, "usajobs": 1, "adzuna": 2, "jobspy": 3}
+_PRIORITY = {"greenhouse": 0, "lever": 0, "ashby": 0, "careers": 1, "usajobs": 1, "themuse": 2,
+             "himalayas": 2, "jobicy": 2, "adzuna": 2, "jobspy": 3}
 _CO_SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|technologies|labs|hq)\b\.?")
 
 

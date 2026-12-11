@@ -51,8 +51,10 @@
   <section class="panel step">
     <div class="num">3</div>
     <div>
-      <h2>Companies to watch</h2>
-      <p>Use the name in the company's job-board link, like boards.greenhouse.io/<b>stripe</b>, jobs.lever.co/<b>plaid</b> or jobs.ashbyhq.com/<b>ramp</b>. Names that don't exist are skipped. The starter list is mostly tech companies; add any company you'd like to work at, since every job they post is checked against your titles.</p>
+      <h2>Extra companies <span class="chip" style="vertical-align:middle">optional</span></h2>
+      <p>You don't need to list any. Scout already checks about 10,000 companies' job boards from a free public directory, a batch every hour, and keeps the jobs that fit your titles and places. Add a company here only if you want it checked every hour or it isn't being found: use the name in its job-board link, like boards.greenhouse.io/<b>stripe</b>, jobs.lever.co/<b>plaid</b> or jobs.ashbyhq.com/<b>ramp</b>.</p>
+      {% set dir = src.directory if src.directory is mapping else {} %}
+      <label class="switch"><input type="hidden" name="directory_shown" value="1"><input type="checkbox" name="directory_enabled" {% if dir.enabled is not defined or dir.enabled %}checked{% endif %}> Check the company directory (about 10,000 companies)</label>
       <div class="grid3">
         <div><label class="lbl">Greenhouse</label>{{ tags("src_greenhouse", src.greenhouse, "add a board") }}</div>
         <div><label class="lbl">Lever</label>{{ tags("src_lever", src.lever, "add a board") }}</div>
@@ -67,8 +69,15 @@
   <section class="panel step">
     <div class="num">4</div>
     <div>
-      <h2>Job search sites <span class="chip" style="vertical-align:middle">optional</span></h2>
-      <p>These search with your titles and places, so you find companies you didn't think to list. Both keys are free.</p>
+      <h2>Job search sites</h2>
+      <p>These search with your titles and places, so you find companies you didn't think to list. Himalayas, The Muse and Jobicy need no key and are already on. Adzuna and USAJobs add more once you paste their free keys.</p>
+      {% set hm = src.himalayas if src.himalayas is mapping else {} %}{% set muse = src.themuse if src.themuse is mapping else {} %}{% set jcy = src.jobicy if src.jobicy is mapping else {} %}
+      <input type="hidden" name="keyless_shown" value="1">
+      <div class="grid3" style="margin-bottom:14px">
+        <label class="switch"><input type="checkbox" name="himalayas_enabled" {% if hm.enabled is not defined or hm.enabled %}checked{% endif %}> Himalayas <span class="small">remote jobs</span></label>
+        <label class="switch"><input type="checkbox" name="themuse_enabled" {% if muse.enabled is not defined or muse.enabled %}checked{% endif %}> The Muse <span class="small">all kinds of jobs</span></label>
+        <label class="switch"><input type="checkbox" name="jobicy_enabled" {% if jcy.enabled is not defined or jcy.enabled %}checked{% endif %}> Jobicy <span class="small">remote jobs</span></label>
+      </div>
       {% set adz = src.adzuna if src.adzuna is mapping else {} %}{% set usa = src.usajobs if src.usajobs is mapping else {} %}{% set spy = src.jobspy if src.jobspy is mapping else {} %}
       <div class="grid2">
         <div><label class="lbl">Adzuna <a class="small" href="https://developer.adzuna.com/signup" target="_blank" rel="noopener">get a key</a></label>

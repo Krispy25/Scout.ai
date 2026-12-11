@@ -63,6 +63,8 @@ EDITABLE = {
     "profile.target_titles": list, "profile.exclude_titles": list, "profile.locations": list,
     "profile.remote_ok": bool, "profile.level": str, "profile.years_experience": (int, float),
     "sources.greenhouse": list, "sources.lever": list, "sources.ashby": list, "sources.careers": list,
+    "sources.directory.enabled": bool, "sources.himalayas.enabled": bool, "sources.themuse.enabled": bool,
+    "sources.jobicy.enabled": bool,
     "auto.enabled": bool, "auto.min_score": (int, float), "auto.daily_cap": int,
     "server.every_minutes": int,
     "learning.auto": bool, "scoring.learned": bool, "learning.log": bool,

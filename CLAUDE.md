@@ -175,6 +175,29 @@ Scout.ai, on 2026-12-10), MIT licensed.
   next Adzuna and USAJobs (free official APIs, free key), and JobSpy (scrapes
   Indeed, LinkedIn, Glassdoor, ZipRecruiter, Google Jobs). SerpApi is paid,
   so later.
+- **No company list needed** (2026-12-11, the maintainer: "we shouldn't ask
+  for company names; give results by default and get as many jobs as possible
+  from the resume"). Two things are on by default:
+  1. `directory.py`: the LastRound AI ATS Company Directory (~10,000
+     Greenhouse/Lever/Ashby boards, CC BY 4.0, credited in the README) is
+     downloaded to `company_directory.csv` next to jobs.db and refreshed
+     monthly (a failed download keeps the old copy). Each fetch checks a batch
+     of due boards (`sources.directory.per_run` 600, `workers` 8 threads),
+     scheduled in the `board_checks` table: matches -> again in 6 h, none ->
+     3 days, 404 -> 30 days, error -> 12 h. Greenhouse is read as a light list
+     and only title/place-matching jobs get their description fetched. Boards
+     listed by hand are skipped there (they run every time). All jobs on a
+     checked board come back so missing ones close.
+  2. Keyless job sites in `sources.py`: Himalayas (search by title), The Muse
+     (no keyword search: newest pages per place + "Flexible / Remote", then the
+     filters), Jobicy (by title, at most once an hour). All `manual_apply`, link
+     to the site's own page, `extra.site` names the source (their terms ask for
+     credit and a link back). `KEYLESS_ON_BY_DEFAULT` and
+     `pipeline.DIRECTORY_ON_BY_DEFAULT` are turned off in `tests/conftest.py`
+     so tests only hit what they list.
+  The settings page calls the board lists "Extra companies (optional)" and has
+  on/off switches for the directory and the three sites. JobSpy stays off by
+  default (its decision below is unchanged).
 - **Career pages via Scrapling** (2026-12-10, the maintainer asked for
   Scrapling): `sources.careers` takes company jobs-page URLs (or dicts with
   item/title/link/location selectors). `careers.py` uses only Scrapling's
@@ -213,6 +236,8 @@ Scout.ai, on 2026-12-10), MIT licensed.
 ```
 jobhunt/
   sources.py   Greenhouse/Lever/Ashby fetchers -> Job records; bad boards skipped
+  directory.py the company directory: download, due boards, batched sweep,
+               board_checks scheduling, progress
   careers.py   company career pages via Scrapling's parser: linked boards,
                JobPosting JSON-LD, or adaptive CSS selectors; robots.txt-aware
   filters.py   keep jobs matching target/exclude titles and locations (remote ok)
@@ -268,7 +293,7 @@ docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        140 pytest tests (5 skip without a browser or real data); network,
+tests/        148 pytest tests (5 skip without a browser or real data); network,
               Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
@@ -371,6 +396,11 @@ Test: `python -m pytest -q`.
   "Good answer / Wrong" buttons and the "Getting better" panel in a real
   browser (light and dark; no screenshot could be taken in the cloud), and
   watch `python -m jobhunt progress` over the first weeks of real use.
+- The company directory download URL (a dated 2026-08 file on datahub.io)
+  and the Himalayas / The Muse / Jobicy response shapes come from their docs;
+  datahub.io and the job sites are blocked from the cloud workspace, so check
+  the first real run (`python -m jobhunt -v fetch` shows each source). If the
+  directory file moves, set `sources.directory.url`.
 - USAJobs "Pay:" and "Closes:" lines come from the API docs' field names
   (PositionRemuneration, ApplicationCloseDate); not yet seen on a live response.
 - Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.

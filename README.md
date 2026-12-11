@@ -47,8 +47,8 @@ Under the hood the Python package is still called `jobhunt`
 Run `./start.sh` (macOS/Linux) or double-click `start.bat` (Windows); it
 opens http://localhost:8765.
 
-- **Setup** (first visit): upload your resume, pick titles, places, level and
-  the companies to watch.
+- **Setup** (first visit): upload your resume and check the titles, places and
+  level Scout suggests from it. No company list needed.
 - **Board**: every job in four columns (New, Saved, Tailored, Applied), best
   match first, with filters for score, status, source and
   remote. Search updates as you type and matches every word (title, company,
@@ -213,7 +213,7 @@ computer. Scout never needs it: it's off unless you add it to a client.
 | `submit_application` | Presses Submit, only after you said yes for that job and every required field is answered |
 | `close_application` | Closes the form without sending (or after you pressed Submit yourself) |
 | `list_applications` / `daily_summary` | What's open, waiting on you, and sent |
-| `get_settings` / `update_settings` | Titles, locations, level, companies to watch, auto mode, your applicant details |
+| `get_settings` / `update_settings` | Titles, locations, level, job sources, extra companies, auto mode, your applicant details |
 | `list_resumes` / `use_resume` | Your resume versions; switching re-scores every job |
 | `set_job_status` / `refresh_jobs` | Save, hide or mark applied; fetch new postings now |
 
@@ -225,9 +225,32 @@ Scout running (`./start.sh`) so the job list stays fresh between conversations.
 
 ## Job sources
 
-**Company boards** (free, no key): Greenhouse, Lever and Ashby. Add a company
-by the name in its board's URL, e.g. `boards.greenhouse.io/stripe` -> `stripe`.
-Boards that don't exist are skipped with a warning.
+You don't have to list any companies. Out of the box Scout uses:
+
+**The company directory** (free, no key): about 10,000 companies' Greenhouse,
+Lever and Ashby boards from the
+[LastRound AI ATS Company Directory](https://datahub.io/lastroundai-hiring-data/lastroundai-hiring-data)
+(CC BY 4.0), downloaded once and refreshed monthly. Each run checks a batch of
+boards (600 by default, 8 at a time): a board with jobs for you is checked again
+in 6 hours, one with nothing for you in 3 days, and a board that's gone in 30
+days. Greenhouse boards are read as a short list first, and full descriptions
+are fetched only for jobs that fit your titles and places. The first pass
+through all of them takes most of a day; after that it keeps up easily.
+
+**Free job sites** (no key, on by default):
+
+| Site | Covers | Notes |
+| --- | --- | --- |
+| [Himalayas](https://himalayas.app) | Remote jobs | Searched with your titles. |
+| [The Muse](https://www.themuse.com) | All kinds of jobs, mostly US | Newest jobs for your places, filtered to your titles. |
+| [Jobicy](https://jobicy.com) | Remote jobs | Read at most once an hour, as it asks. |
+
+These sites ask for credit and a link back, so their jobs open on their own
+pages and Scout never applies to them on its own.
+
+**Extra companies** (optional): a company's board name, e.g.
+`boards.greenhouse.io/stripe` -> `stripe`, to check it every run instead of in
+the directory's rotation.
 
 **Other career pages** (free, no key): paste any company's own jobs page in
 Settings (or `sources.careers` in `config.yaml`). Pages are read with

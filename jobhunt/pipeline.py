@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
+
 from . import db, filters, learn, render, scoring, tailor
 from . import resume_struct as rs
 from .deep import deep_score
@@ -30,6 +32,7 @@ class FetchReport:
 def fetch(conn, cfg: dict, client=None) -> FetchReport:
     data_dir = Path(cfg["database"]).parent if cfg.get("database") else None
     jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"), data_dir=data_dir)
+    jobs += _directory_jobs(conn, cfg, client, data_dir)
     kept: list[Job] = []
     seen: set[str] = set()
     for j in jobs:
@@ -45,6 +48,34 @@ def fetch(conn, cfg: dict, client=None) -> FetchReport:
     closed = db.mark_closed(conn, {j.id for j in kept}, boards)
     closed += db.expire_unseen(conn, set(SEARCHERS))
     return FetchReport(len(jobs), len(kept), new, closed, skipped)
+
+
+DIRECTORY_ON_BY_DEFAULT = True   # tests turn this off so they only hit what they list
+
+
+def _directory_jobs(conn, cfg: dict, client, data_dir) -> list[Job]:
+    """Boards from the built-in company directory that are due a check (see directory.py)."""
+    opts = (cfg.get("sources") or {}).get("directory")
+    opts = opts if isinstance(opts, dict) else {}
+    if not opts.get("enabled", DIRECTORY_ON_BY_DEFAULT) or data_dir is None:
+        return []
+    from . import directory
+    from .sources import USER_AGENT
+
+    own = client is None
+    client = client or httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
+    try:
+        entries = directory.load(client, data_dir, opts.get("url"))
+        listed = {(s, str(b).lower()) for s in ("greenhouse", "lever", "ashby")
+                  for b in ((cfg.get("sources") or {}).get(s) or [])}
+        jobs, n = directory.sweep(conn, client, entries, cfg.get("profile") or {},
+                                  per_run=int(opts.get("per_run", 600)), workers=int(opts.get("workers", 8)),
+                                  skip=listed)
+        log.info("company directory: checked %d boards, %d jobs", n, len(jobs))
+        return jobs
+    finally:
+        if own:
+            client.close()
 
 
 def _as_dict(row) -> dict:

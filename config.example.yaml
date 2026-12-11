@@ -35,24 +35,32 @@ profile:
 #   boards.greenhouse.io/<name>   jobs.lever.co/<name>   jobs.ashbyhq.com/<name>
 # Boards that don't exist are skipped with a warning.
 sources:
-  greenhouse:
-    - stripe
-    - airbnb
-    - discord
-    - robinhood
-    - figma
-    - databricks
-    - cloudflare
-    - coinbase
-  lever:
-    - palantir
-    - plaid
-    - spotify
-  ashby:
-    - ramp
-    - notion
-    - openai
-    - linear
+  # You don't need to list companies. Scout checks a free public directory of
+  # about 10,000 companies' Greenhouse, Lever and Ashby boards (LastRound AI ATS
+  # Company Directory, CC BY 4.0), a batch every run: boards with jobs for you
+  # again in 6 hours, others in 3 days, gone ones in 30 days.
+  directory:
+    enabled: true
+    per_run: 600        # boards checked per run
+    workers: 8          # boards read at the same time
+
+  # Extra companies, checked every run (optional). The name is the part of the
+  # board's link: boards.greenhouse.io/<name>  jobs.lever.co/<name>  jobs.ashbyhq.com/<name>
+  greenhouse: []
+  lever: []
+  ashby: []
+
+  # Free job sites with no key, on by default. They ask for a link back, so
+  # their jobs open on their own pages, and Scout never applies to them itself.
+  himalayas:            # remote jobs
+    enabled: true
+    pages: 2
+  themuse:              # all kinds of jobs, mostly US
+    enabled: true
+    pages: 10
+  jobicy:               # remote jobs, read at most once an hour
+    enabled: true
+    count: 50
 
   # Other career pages: any company's own jobs page (read with Scrapling).
   #   If the page links to a Greenhouse/Lever/Ashby board, Scout reads that board.

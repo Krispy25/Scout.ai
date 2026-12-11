@@ -535,6 +535,15 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
                    email=str(form.get("usajobs_email", "")).strip() or None)
         spy = src.get("jobspy") if isinstance(src.get("jobspy"), dict) else {}
         spy["enabled"] = "jobspy_enabled" in form
+        if "keyless_shown" in form:   # free sites with no key: on unless unticked
+            for name in ("himalayas", "themuse", "jobicy"):
+                opts = src.get(name) if isinstance(src.get(name), dict) else {}
+                opts["enabled"] = f"{name}_enabled" in form
+                src[name] = opts
+        if "directory_shown" in form:
+            d = src.get("directory") if isinstance(src.get("directory"), dict) else {}
+            d["enabled"] = "directory_enabled" in form
+            src["directory"] = d
         src.update(adzuna=adz, usajobs=usa, jobspy=spy)
         raw["sources"] = src
         ap = raw.get("applicant") or {}
