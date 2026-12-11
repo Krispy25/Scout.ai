@@ -207,6 +207,21 @@ Scout running (`./start.sh`) so the job list stays fresh between conversations.
 by the name in its board's URL, e.g. `boards.greenhouse.io/stripe` -> `stripe`.
 Boards that don't exist are skipped with a warning.
 
+**Other career pages** (free, no key): paste any company's own jobs page in
+Settings (or `sources.careers` in `config.yaml`). Pages are read with
+[Scrapling](https://github.com/D4Vinci/Scrapling):
+
+1. If the page links to a Greenhouse, Lever or Ashby board, Scout reads that board.
+2. If the page has job data built in (schema.org `JobPosting`, which most large
+   career sites include for Google), Scout reads it directly.
+3. Otherwise add CSS selectors for the job list in `config.yaml`. Scrapling's
+   adaptive mode remembers those elements and finds the jobs again when the
+   site's layout changes.
+
+Scout reads these pages politely: it follows robots.txt, uses no browser
+disguises, and skips any page that blocks bots or shows a CAPTCHA rather than
+working around it. Jobs from career pages are never auto-applied to.
+
 **Job searches** (optional) search with your titles and places, so you also
 find companies you didn't list:
 

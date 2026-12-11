@@ -134,6 +134,18 @@ Scout.ai, on 2026-12-10), MIT licensed.
   next Adzuna and USAJobs (free official APIs, free key), and JobSpy (scrapes
   Indeed, LinkedIn, Glassdoor, ZipRecruiter, Google Jobs). SerpApi is paid,
   so later.
+- **Career pages via Scrapling** (2026-12-10, the maintainer asked for
+  Scrapling): `sources.careers` takes company jobs-page URLs (or dicts with
+  item/title/link/location selectors). `careers.py` uses only Scrapling's
+  parser (`scrapling` package, no `[fetchers]` extra, no browsers): linked
+  Greenhouse/Lever/Ashby boards are read as boards (`extra.found_via`),
+  schema.org JobPosting JSON-LD is read directly, selectors use Scrapling's
+  adaptive mode (element fingerprints in `career_pages.db` next to jobs.db) so
+  a redesign doesn't break them. Fetching goes through Scout's own httpx
+  client with its honest User-Agent, follows robots.txt, and skips 401/403/429/
+  503 and bot-check pages. Scrapling's stealth fetchers and CAPTCHA/Cloudflare
+  solving are deliberately not used (the "never get around a CAPTCHA" rule).
+  Career-page jobs are `manual_apply` and close when they vanish from the page.
 - **JobSpy is off by default.** Scraping breaks those sites' terms and can get
   blocked, so the user turns it on in settings. Never auto-apply on those sites;
   their jobs show in the dashboard for the user to apply to themselves.
@@ -160,6 +172,8 @@ Scout.ai, on 2026-12-10), MIT licensed.
 ```
 jobhunt/
   sources.py   Greenhouse/Lever/Ashby fetchers -> Job records; bad boards skipped
+  careers.py   company career pages via Scrapling's parser: linked boards,
+               JobPosting JSON-LD, or adaptive CSS selectors; robots.txt-aware
   filters.py   keep jobs matching target/exclude titles and locations (remote ok)
   db.py        SQLite: jobs table, upsert, closed-job tracking, top/shortlist queries
   skills.py    skill vocabulary (~80 skills), required vs preferred sections,
@@ -198,7 +212,7 @@ docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        102 pytest tests; network, Ollama and browsers are mocked;
+tests/        109 pytest tests; network, Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
 

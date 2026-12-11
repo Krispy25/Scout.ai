@@ -13,7 +13,7 @@ from . import resume_struct as rs
 from .deep import deep_score
 from .llm import Ollama
 from .models import Job
-from .sources import BOARD_SOURCES, SEARCHERS, dedupe, fetch_all
+from .sources import LISTING_SOURCES, SEARCHERS, dedupe, fetch_all
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +28,8 @@ class FetchReport:
 
 
 def fetch(conn, cfg: dict, client=None) -> FetchReport:
-    jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"))
+    data_dir = Path(cfg["database"]).parent if cfg.get("database") else None
+    jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"), data_dir=data_dir)
     kept: list[Job] = []
     seen: set[str] = set()
     for j in jobs:
@@ -40,7 +41,7 @@ def fetch(conn, cfg: dict, client=None) -> FetchReport:
     kept = dedupe(kept)
     new = db.upsert_jobs(conn, kept)
     # a company board lists every open job, so a job missing from it has closed
-    boards = {(j.source, j.company) for j in jobs if j.source in BOARD_SOURCES}
+    boards = {(j.source, j.company) for j in jobs if j.source in LISTING_SOURCES}
     closed = db.mark_closed(conn, {j.id for j in kept}, boards)
     closed += db.expire_unseen(conn, set(SEARCHERS))
     return FetchReport(len(jobs), len(kept), new, closed, skipped)

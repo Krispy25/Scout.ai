@@ -18,3 +18,4 @@ __pycache__/
 .DS_Store
 /scout.log
 /jobhunt.log
+/career_pages.db

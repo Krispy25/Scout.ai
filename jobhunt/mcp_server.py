@@ -161,7 +161,8 @@ def build_server(tools: ScoutTools):
     @server.tool()
     def update_settings(changes: dict) -> dict:
         """Change settings, e.g. {"profile.target_titles": ["data analyst"], "auto.min_score": 85,
-        "sources.greenhouse": ["stripe", "figma"], "applicant.phone": "..."}. Only the keys listed
+        "sources.greenhouse": ["stripe", "figma"], "sources.careers": ["https://example.com/careers"],
+        "applicant.phone": "..."}. Only the keys listed
         by get_settings can change. Confirm with the user before turning auto mode on."""
         return tools.update_settings(changes)
 

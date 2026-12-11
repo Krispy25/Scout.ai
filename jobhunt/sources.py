@@ -16,6 +16,10 @@ Job searches (searched with your titles and places from config):
               ZipRecruiter and Google Jobs (pip install python-jobspy). Scraping
               is against those sites' terms and can get blocked; their jobs are
               never auto-applied to.
+
+Career pages (careers.py, read with Scrapling): any company's own jobs page.
+  Boards it links to are read as boards; built-in job data is read directly;
+  other pages need CSS selectors in config. robots.txt and bot checks are respected.
 """
 
 from __future__ import annotations
@@ -268,12 +272,15 @@ def _searches(profile: dict, opts: dict) -> list[tuple[str, str]]:
 
 
 BOARD_SOURCES = set(FETCHERS)
+# sources whose page lists every open job, so a job missing from it has closed
+LISTING_SOURCES = BOARD_SOURCES | {"careers"}
 SEARCHERS = {"adzuna": fetch_adzuna, "usajobs": fetch_usajobs, "jobspy": fetch_jobspy}
 
 
 def fetch_all(sources: dict, client: httpx.Client | None = None,
-              profile: dict | None = None) -> tuple[list[Job], list[str]]:
-    """Fetch every board and search in config. Returns (jobs, list of skipped boards/searches)."""
+              profile: dict | None = None, data_dir=None) -> tuple[list[Job], list[str]]:
+    """Fetch every board, search and career page in config.
+    Returns (jobs, list of skipped boards/searches/pages)."""
     own = client is None
     client = client or httpx.Client(
         timeout=20, headers={"User-Agent": USER_AGENT}, follow_redirects=True
@@ -281,7 +288,10 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
     jobs: list[Job] = []
     skipped: list[str] = []
     try:
+        done_boards = set()
         for source, boards in (sources or {}).items():
+            if source == "careers":
+                continue  # after the boards, so boards they link to aren't read twice
             if source in SEARCHERS:
                 opts = boards if isinstance(boards, dict) else {}
                 if not opts.get("enabled", source != "jobspy") or (source != "jobspy" and not _has_keys(source, opts)):
@@ -299,6 +309,7 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
                 log.warning("Unknown source %r, skipping", source)
                 continue
             for board in boards or []:
+                done_boards.add((source, str(board).lower()))
                 try:
                     found = fetch(client, board)
                     log.info("%s/%s: %d jobs", source, board, len(found))
@@ -306,10 +317,49 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
                 except (httpx.HTTPError, ValueError) as e:
                     log.warning("%s/%s skipped: %s", source, board, e)
                     skipped.append(f"{source}/{board}")
+        pages = (sources or {}).get("careers") or []
+        if pages:
+            jobs.extend(_fetch_career_pages(client, pages, done_boards, skipped, data_dir))
     finally:
         if own:
             client.close()
     return jobs, skipped
+
+
+def _fetch_career_pages(client, pages, done_boards: set, skipped: list, data_dir) -> list[Job]:
+    from . import careers
+
+    reader = careers.Reader(client, USER_AGENT)
+    db_path = careers.adaptive_db_path(data_dir)
+    out: list[Job] = []
+    for raw in pages:
+        label = raw if isinstance(raw, str) else (raw or {}).get("url", "?")
+        host = re.sub(r"^www\.", "", httpx.URL(str(label)).host or str(label)) if label != "?" else "?"
+        try:
+            found, boards = careers.fetch_career_page(reader, raw, db_path)
+        except ImportError:
+            log.warning("career pages need Scrapling: pip install scrapling")
+            skipped.append("careers (Scrapling not installed)")
+            return out
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("career page %s skipped: %s", label, e)
+            skipped.append(f"careers/{host}")
+            continue
+        log.info("career page %s: %d jobs, boards %s", label, len(found), boards)
+        out.extend(found)
+        for source, board in boards:  # the company's real board: read it like any other
+            if (source, board.lower()) in done_boards:
+                continue
+            done_boards.add((source, board.lower()))
+            try:
+                got = FETCHERS[source](client, board)
+                for j in got:
+                    j.extra.setdefault("found_via", str(label))
+                out.extend(got)
+            except (httpx.HTTPError, ValueError) as e:
+                log.warning("%s/%s (linked from %s) skipped: %s", source, board, label, e)
+                skipped.append(f"{source}/{board}")
+    return out
 
 
 def _has_keys(source: str, opts: dict) -> bool:
@@ -324,7 +374,7 @@ def _has_keys(source: str, opts: dict) -> bool:
 
 # ---------- the same job on several sites ----------
 
-_PRIORITY = {"greenhouse": 0, "lever": 0, "ashby": 0, "usajobs": 1, "adzuna": 2, "jobspy": 3}
+_PRIORITY = {"greenhouse": 0, "lever": 0, "ashby": 0, "careers": 1, "usajobs": 1, "adzuna": 2, "jobspy": 3}
 _CO_SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|technologies|labs|hq)\b\.?")
 
 

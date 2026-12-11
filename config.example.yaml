@@ -54,6 +54,22 @@ sources:
     - openai
     - linear
 
+  # Other career pages: any company's own jobs page (read with Scrapling).
+  #   If the page links to a Greenhouse/Lever/Ashby board, Scout reads that board.
+  #   If it has job data built in (most big career sites do), that's read directly.
+  #   Otherwise give CSS selectors; Scrapling remembers the elements and finds them
+  #   again if the site's layout changes. robots.txt and bot checks are respected:
+  #   a page that blocks bots is skipped, never worked around.
+  careers:
+    # - https://example.com/careers
+    # - url: https://example.org/jobs
+    #   company: example
+    #   item: ".job-listing"       # one element per job
+    #   title: "h3"                # inside it: the job title
+    #   link: "a"                  # inside it: the link to the job
+    #   location: ".location"      # inside it: optional
+    #   max_details: 20            # job pages to open for full descriptions
+
   # Job searches: these search with your titles and places above.
   # Adzuna: free key at https://developer.adzuna.com (or set ADZUNA_APP_ID / ADZUNA_APP_KEY)
   #   Adzuna only shares a snippet of each posting, so its scores are rougher.

@@ -9,3 +9,4 @@ python-multipart>=0.0.9
 APScheduler>=3.10,<4
 playwright>=1.44
 mcp>=1.2
+scrapling>=0.5   # reads company career pages (parser only, no browsers)

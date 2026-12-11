@@ -498,6 +498,9 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         src = raw.get("sources") or {}
         for s in ("greenhouse", "lever", "ashby"):
             src[s] = lines(f"src_{s}")
+        if "src_careers" in form:  # keep any selectors set for a page in config.yaml
+            old = {(e if isinstance(e, str) else (e or {}).get("url")): e for e in (src.get("careers") or []) if e}
+            src["careers"] = [old.get(u, u) for u in lines("src_careers")]
         adz = src.get("adzuna") if isinstance(src.get("adzuna"), dict) else {}
         adz.update(app_id=str(form.get("adzuna_app_id", "")).strip() or None,
                    app_key=str(form.get("adzuna_app_key", "")).strip() or None)

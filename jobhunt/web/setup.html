@@ -58,6 +58,9 @@
         <div><label class="lbl">Lever</label>{{ tags("src_lever", src.lever, "add a board") }}</div>
         <div><label class="lbl">Ashby</label>{{ tags("src_ashby", src.ashby, "add a board") }}</div>
       </div>
+      {% set career_urls = [] %}{% for e in (src.careers or []) %}{% set _ = career_urls.append(e if e is string else e.url) %}{% endfor %}
+      <div style="margin-top:14px"><label class="lbl">Other career pages</label>{{ tags("src_careers", career_urls, "paste a company's jobs page link") }}</div>
+      <p class="hint">For companies on none of those boards, paste their jobs page, like example.com/careers. Scout follows the page to the company's board if it has one, or reads the job data built into the page. Pages that block bots are skipped.</p>
     </div>
   </section>
 
