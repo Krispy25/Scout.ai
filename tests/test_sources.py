@@ -25,7 +25,9 @@ USAJOBS = {"SearchResult": {"SearchResultItems": [
         "PositionID": "VA-26-1", "PositionTitle": "Data Analyst", "PositionURI": "https://www.usajobs.gov/job/8123",
         "ApplyURI": ["https://www.usajobs.gov/job/8123/apply"], "PositionLocationDisplay": "Chicago, Illinois",
         "OrganizationName": "Veterans Health Administration", "QualificationSummary": "One year of specialized experience",
-        "PublicationStartDate": "2026-12-01T00:00:00",
+        "PublicationStartDate": "2026-12-01T00:00:00", "ApplicationCloseDate": "2027-01-15T23:59:59.9970",
+        "PositionRemuneration": [{"MinimumRange": "86962.0", "MaximumRange": "113047.0", "RateIntervalCode": "PA",
+                                  "Description": "Per Year"}],
         "UserArea": {"Details": {"JobSummary": "Analyze patient data with SQL.", "MajorDuties": ["Build reports", "Clean data"]}}}},
 ]}}
 
@@ -67,6 +69,7 @@ def test_usajobs_parses():
     j = jobs[0]
     assert j.apply_url.endswith("/apply") and j.company == "Veterans Health Administration"
     assert "- Build reports" in j.description and "specialized experience" in j.description
+    assert "Pay: $86,962 - $113,047 Per Year" in j.description and "Closes: 2027-01-15" in j.description
 
 
 def test_search_sources_without_keys_are_skipped_quietly(monkeypatch):

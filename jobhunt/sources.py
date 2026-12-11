@@ -186,6 +186,29 @@ def fetch_adzuna(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
 
 # ---------- USAJobs ----------
 
+def _money(v) -> str:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v or "").strip()
+    return f"${f:,.0f}" if f >= 1000 else f"${f:,.2f}"
+
+
+def _usajobs_facts(d: dict) -> str:
+    """Pay and closing date as plain lines, so Ask Scout can quote them from the posting."""
+    lines = []
+    for p in (d.get("PositionRemuneration") or [])[:1]:
+        lo, hi = p.get("MinimumRange"), p.get("MaximumRange")
+        per = (p.get("Description") or p.get("RateIntervalCode") or "").strip()
+        if lo or hi:
+            pay = _money(lo) + (f" - {_money(hi)}" if hi and hi != lo else "")
+            lines.append(f"Pay: {pay}" + (f" {per}" if per else ""))
+    close = (d.get("ApplicationCloseDate") or "")[:10]
+    if close:
+        lines.append(f"Closes: {close}")
+    return "\n".join(lines)
+
+
 def fetch_usajobs(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
     key = opts.get("api_key") or os.environ.get("USAJOBS_API_KEY")
     email = opts.get("email") or os.environ.get("USAJOBS_EMAIL")
@@ -208,6 +231,7 @@ def fetch_usajobs(client: httpx.Client, opts: dict, profile: dict) -> list[Job]:
             if isinstance(duties, str):
                 duties = [duties]
             desc = "\n\n".join(x for x in [
+                _usajobs_facts(d),
                 details.get("JobSummary") or "",
                 ("Duties:\n" + "\n".join(f"- {html_to_text(x)}" for x in duties)) if duties else "",
                 ("Qualifications:\n" + html_to_text(d.get("QualificationSummary"))) if d.get("QualificationSummary") else "",

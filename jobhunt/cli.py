@@ -13,6 +13,8 @@
   auto               run auto mode once (only if it's turned on in config)
   summary            what happened in the last 24 hours, and what's waiting on you
   serve              open the dashboard at http://localhost:8765 (keeps fetching hourly)
+  eval [--model M]   measure Ask Scout on the test set in eval/ (retrieval, accuracy, made-up answers)
+  learn [--save]     train the score on jobs you saved, applied to or hid (or --pairs file.csv)
 """
 
 from __future__ import annotations
@@ -96,6 +98,37 @@ def _cycle(cfg, conn, ollama, do_deep: bool) -> None:
               + (f" ({rep.skipped_reason})" if rep.skipped_reason else ""))
 
 
+def _learn(args, cfg: dict | None, conn=None) -> int:
+    from . import learn
+    if args.pairs:
+        print(f"Scoring the pairs in {args.pairs} ...")
+        X, y, ids = learn.labels_from_pairs(args.pairs, potential=args.potential, limit=args.limit)
+    else:
+        X, y, ids = learn.labels_from_board(conn)
+        short = learn.enough(y)
+        if short:
+            print(short)
+            return 1
+    res = learn.evaluate(X, y, ids)
+    if not res["ok"]:
+        print(res["why"])
+        return 1
+    print(f"{len(y)} labelled jobs ({sum(y)} good fits). Tested on {res['n_test']} held-out jobs:")
+    print(f"  fixed formula:  AUC {res['auc_formula']}, good fits in the top 10: {res['top10_formula']:.0%}")
+    print(f"  learned score:  AUC {res['auc_learned']}, good fits in the top 10: {res['top10_learned']:.0%}")
+    print("  (AUC: chance a good fit outranks a bad one; 0.5 is a coin flip)")
+    if not args.save:
+        print("Run again with --save to keep it." if res["better"] else "The fixed formula is as good or better; keeping it.")
+        return 0
+    if not res["better"]:
+        print("Not saved: the learned score didn't beat the fixed formula.")
+        return 0
+    path = learn.model_path(cfg or {"database": "jobs.db"})
+    path.write_text(json.dumps(res["model"], indent=1))
+    print(f"Saved {path}. Turn it on with  scoring: learned: true  in config.yaml, then: python -m jobhunt score --all")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jobhunt", description="Free local job-hunt assistant")
     ap.add_argument("-c", "--config", default="config.yaml")
@@ -117,6 +150,19 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("apply"); p.add_argument("id")
     sub.add_parser("auto"); sub.add_parser("summary")
     sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
+    p = sub.add_parser("eval", help="measure Ask Scout's accuracy on the test set in eval/")
+    p.add_argument("--model", help="also ask this local model every question, e.g. qwen2.5:7b")
+    p.add_argument("--ollama-url", default="http://localhost:11434")
+    p.add_argument("--golden", default=None, help="test questions (default eval/golden.jsonl)")
+    p.add_argument("--jobs", action="append", default=[], help="extra postings (JSON) mixed in as distractors")
+    p.add_argument("--embeddings", choices=["auto", "off"], default="auto")
+    p.add_argument("--out", default="eval/report.md")
+    p = sub.add_parser("learn", help="train the score on jobs you marked")
+    p.add_argument("--pairs", help="CSV of resume_text, job_description_text, label instead of your board")
+    p.add_argument("--potential", choices=["drop", "good", "bad"], default="drop",
+                   help="how to count 'Potential Fit' rows in --pairs")
+    p.add_argument("--limit", type=int, default=0, help="use at most N pairs")
+    p.add_argument("--save", action="store_true", help="keep the model if it beats the formula")
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
     args = ap.parse_args(argv)
@@ -146,6 +192,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f'claude mcp add scout -e PYTHONPATH="{repo}" -- "{sys.executable}" -m jobhunt.mcp_server --config "{cfg_path}"')
         return 0
 
+    if args.cmd == "eval":  # needs no config.yaml: it builds its own board from eval/fixtures
+        from . import evals
+        kw = {"golden": args.golden} if args.golden else {}
+        r = evals.run(model=args.model, ollama_url=args.ollama_url, jobs_files=args.jobs,
+                      embeddings=args.embeddings, out=args.out, **kw)
+        print(r["markdown"])
+        print(f"Saved {args.out} (and {Path(args.out).with_suffix('.json')})")
+        return 0
+
+    if args.cmd == "learn" and args.pairs:
+        return _learn(args, None)
+
     if args.cmd == "serve":  # works before config.yaml exists: the dashboard sets it up
         from .server import serve
         print(f"jobhunt dashboard: http://localhost:{args.port}  (Ctrl+C to stop)")
@@ -155,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
     cfg = config.load(args.config)
     conn = db.connect(cfg["database"])
     ollama = Ollama(cfg["ollama_url"])
+
+    if args.cmd == "learn":
+        return _learn(args, cfg, conn)
 
     if args.cmd == "fetch":
         rep = pipeline.fetch(conn, cfg)

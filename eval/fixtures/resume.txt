@@ -1,0 +1,27 @@
+JORDAN LEE
+Denver, CO | jordan.lee@example.com | github.com/example-jordan
+
+SUMMARY
+Recent computer science graduate who builds data tools: SQL reporting, Python services and small machine learning models.
+
+EDUCATION
+B.S. Computer Science, minor in Statistics - Front Range State University, May 2026 (GPA 3.6)
+
+EXPERIENCE
+Data Analyst Intern - Mile High Credit Union (May 2025 - Aug 2025)
+- Wrote SQL queries and Tableau dashboards for the lending team; cut weekly report time by 40%
+- Cleaned loan data in Python (pandas) and documented the data dictionary
+
+Student Software Developer - Campus IT Services (Sep 2024 - May 2026)
+- Built a room-booking web app in Python (Flask) with a PostgreSQL database, used by 3,000 students
+- Wrote unit tests with pytest and set up GitHub Actions for automatic checks
+
+PROJECTS
+- Customer churn model: logistic regression and random forest in scikit-learn, AUC 0.84 on held-out data
+- Bus arrival tracker: Python scraper plus a small React page, deployed with Docker
+
+SKILLS
+Python, SQL, Tableau, Excel, pandas, NumPy, scikit-learn, Flask, PostgreSQL, Git, pytest, Docker, React, statistics
+
+CERTIFICATIONS
+AWS Certified Cloud Practitioner (2025)

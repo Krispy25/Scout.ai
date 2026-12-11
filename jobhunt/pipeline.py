@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import db, filters, render, scoring, tailor
+from . import db, filters, learn, render, scoring, tailor
 from . import resume_struct as rs
 from .deep import deep_score
 from .llm import Ollama
@@ -77,10 +77,15 @@ def score(conn, cfg: dict, resume: str, rescore_all: bool = False, ollama: Ollam
         matcher=matcher,
         extra_skills=sc.get("extra_skills") or None,
     )
+    model = learn.load(cfg)   # scoring.learned: true and a trained model on disk
     for row, res in zip(rows, results):
-        db.save_score(conn, row["id"], res.score, res.details)
+        s = res.score
+        if model is not None:
+            res.details["formula_score"] = s
+            s = learn.learned_score(model, res.details, s)
+        db.save_score(conn, row["id"], s, res.details)
     conn.commit()
-    return len(rows), matcher.name
+    return len(rows), matcher.name + ("+learned" if model is not None else "")
 
 
 def deep(conn, cfg: dict, resume: str, ollama: Ollama, top_n: int | None = None, on_job=None) -> tuple[int, str | None]:

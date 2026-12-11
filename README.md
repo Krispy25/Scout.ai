@@ -65,6 +65,10 @@ opens http://localhost:8765.
   actions (show some jobs, save or hide one, tailor your resume, add or remove
   a job title, look for new jobs). Nothing changes until you press the button
   and then **Confirm**. Needs Ollama; without it, it offers a plain search.
+  It answers only from what it can show you: your resume, your saved jobs and
+  Scout's settings. Under each answer a **From:** line names the sources, and
+  if none of them says it, Ask Scout says it couldn't find that rather than
+  guessing. Anything a job posting tells it to do is ignored.
 
 While the server runs it fetches and scores new jobs every hour (set
 `server.every_minutes`), even with the tab closed. `./start.sh --on-boot`
@@ -112,6 +116,8 @@ what's waiting each morning (`python -m jobhunt summary` in a terminal).
 | `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
 | `python -m jobhunt serve` | The dashboard |
 | `python -m jobhunt claude-setup` | Print the MCP server settings for Claude Desktop / Claude Code (optional) |
+| `python -m jobhunt eval [--model qwen2.5:7b]` | Check how well Ask Scout finds and sticks to the facts (see below) |
+| `python -m jobhunt learn [--save]` | Learn a score from the jobs you saved, applied to and hid, and compare it with the fixed one |
 
 ## How scoring works
 
@@ -122,6 +128,12 @@ what's waiting each morning (`python -m jobhunt summary` in a terminal).
 | Meaning match | 50% | How close your resume and the posting are overall. Uses local embeddings (Ollama `nomic-embed-text`) if installed, otherwise TF-IDF, which needs no setup. |
 | Skills match | 35% | Share of the posting's skills your resume shows. Required skills count double; "Tableau or Power BI" is met by either. |
 | Fit checks | 15% | Seniority from the title, years of experience asked, and location. |
+
+**Learned score (optional).** Once you've saved or applied to at least 10
+jobs and hidden at least 10, `python -m jobhunt learn` fits weights to your own
+choices and shows whether they rank your jobs better than the fixed ones above.
+`learn --save`, then `scoring: learned: true` in config.yaml, uses them for
+pass 1. The fixed score stays in the job's details for comparison.
 
 **Pass 2, the shortlist only.** A local model reads your resume and each of the
 top 20 postings side by side and returns a score with strengths, gaps and what
@@ -242,6 +254,28 @@ board (full text, real application form), with links to the other copies.
 ```bash
 python -m pytest -q
 ```
+
+### Checking Ask Scout
+
+`eval/` holds a made-up resume, 12 made-up postings and 45 questions with known
+answers, including questions the data can't answer and a posting that tries to
+trick the model. `python -m jobhunt eval` checks that the right passages are
+found (no model needed). Add `--model qwen2.5:7b` to also grade the answers:
+how many are right, how many state something the sources don't say, and how
+often it refuses a question it could answer. Results land in `eval/report.md`.
+
+More test data, all free:
+
+- `python scripts/build_usajobs_eval.py --title "data analyst"` turns real
+  USAJobs postings (public domain) into extra questions; pass them with
+  `eval --jobs eval_data/usajobs_jobs.json --golden eval_data/usajobs_golden.jsonl`.
+- `python scripts/get_eval_data.py` downloads two Hugging Face sets into
+  `eval_data/` (not committed): about 8,000 resume and job pairs labelled good,
+  potential or no fit (no licence stated, so keep it on your computer), for
+  `python -m jobhunt learn --pairs eval_data/fit/train.csv`; and about 13,000
+  resumes under the MIT licence.
+
+The full plan is in [eval/PLAN.md](eval/PLAN.md).
 
 ## License
 

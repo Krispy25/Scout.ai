@@ -98,6 +98,30 @@ Scout.ai, on 2026-12-10), MIT licensed.
   model isn't pulled, Scout needs a restart, or the model is slow, the chat
   says so in plain words with the exact fix (`assistant.readiness`,
   `GET /assistant/ready`).
+- **Ask Scout is grounded** (2026-12-11): it answers only from numbered
+  sources picked per question (`assistant.gather`): a board summary, the job on
+  screen, then the best passages from `rag.py` (resume sections, postings split
+  at headings, app facts) found by BM25 keywords plus Ollama embeddings when
+  `nomic-embed-text` is installed, merged by reciprocal rank fusion. Vectors are
+  cached in the `chunk_vectors` table. The model must cite [S1]..; `assistant.ground`
+  then drops bad citations, refuses an uncited reply (small talk aside), and
+  replaces the reply with "can't confirm" if it states a number no cited source
+  has. Temperature 0. Posting text is data: instructions inside it are ignored.
+  The page shows a "From:" line under each answer. No vector database, no
+  LangChain: plain Python and SQLite.
+- **Ask Scout is measured** (2026-12-11): `eval/golden.jsonl` (45 questions over
+  the made-up `eval/fixtures/`) must keep retrieval hit >= 0.95
+  (`tests/test_eval.py`). `python -m jobhunt eval --model ...` also grades
+  answers: accuracy, hallucination rate, false refusals, latency. The plan and
+  the datasets with their licences are in `eval/PLAN.md`. Downloaded data goes
+  in `eval_data/` (gitignored); the fit-label set has no licence, so it is
+  never committed.
+- **Learned score is opt-in** (2026-12-11): `learn.py` fits a logistic
+  regression on pass-1 features (labels: saved/applied = good, hidden = bad, or
+  the labelled pairs CSV). It is used only with `scoring.learned: true` and a
+  saved `learned_scorer.json` next to the database, and only after
+  `learn` shows it beats the fixed formula on held-out jobs. The fixed score
+  stays in `score_details.formula_score`.
 - **Search and job titles:** Scout finds any kind of job, not only CS; what it
   fetches comes from the target titles in settings (titles guessed from a CS
   resume made it look CS-only). Search needs every word
@@ -187,9 +211,14 @@ jobhunt/
   tailor.py    reorder + checked rewording for one job (step 4)
   render.py    resume.json -> LaTeX -> PDF via Tectonic (step 4)
   pipeline.py  fetch -> score -> deep, used by the CLI (and the server next)
-  assistant.py "Ask Scout" chat: local model answers from app facts, settings,
-               resume and the top 30 jobs; suggested actions are validated here
-               and only run when the user clicks and confirms in the page
+  assistant.py "Ask Scout" chat: gathers numbered sources, asks the local model
+               for a cited JSON answer, checks it (ground); suggested actions
+               are validated here and only run when the user clicks and confirms
+  rag.py       chunking (resume, postings, app facts), BM25 + optional Ollama
+               embeddings (cached in chunk_vectors), reciprocal rank fusion
+  evals.py     `jobhunt eval`: retrieval and answer checks over eval/golden.jsonl
+  learn.py     `jobhunt learn`: logistic regression on pass-1 features, AUC and
+               top-10 precision against the fixed formula; opt-in in pipeline.score
   resumes.py   resume versions: list, add, switch, remove
   server.py    FastAPI app: board, job pages, setup, resume, queue, Ask Scout,
                /status (polled by the page), hourly APScheduler sweep
@@ -208,11 +237,16 @@ jobhunt/
                MCP Python SDK 2.x (MCPServer) and 1.x (FastMCP)
   cli.py       python -m jobhunt init|fetch|score|deep|top|show|run [--every 60]
                | claude-setup (prints Claude Desktop / Claude Code settings)
+               | eval [--model] | learn [--pairs csv] [--save]
+eval/         PLAN.md (grounding, test data, scorer training, more jobs), golden.jsonl,
+              fixtures/ (made-up resume.txt and jobs.json; no real people)
+scripts/      get_eval_data.py (Hugging Face sets into eval_data/),
+              build_usajobs_eval.py (public-domain USAJobs postings -> questions)
 docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        109 pytest tests; network, Ollama and browsers are mocked;
+tests/        129 pytest tests; network, Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
 
@@ -303,7 +337,15 @@ Test: `python -m pytest -q`.
 - A real Tectonic PDF build (`brew install tectonic` is in init.sh) and
   rewording with a real qwen2.5 model are unverified.
 - Ask Scout has only been tested with a fake model; check answer quality and
-  speed with qwen2.5:7b on a real computer.
+  speed with qwen2.5:7b on a real computer: `python -m jobhunt eval --model
+  qwen2.5:7b` (and with `--embeddings off`), then tune the system prompt or the
+  number check in `assistant.ground` if hallucination is above 0 or false
+  refusals above about 10%.
+- The Hugging Face datasets couldn't be downloaded from the cloud workspace;
+  `scripts/get_eval_data.py` and `learn --pairs` on them are untested on the
+  real files (column names taken from the dataset pages).
+- USAJobs "Pay:" and "Closes:" lines come from the API docs' field names
+  (PositionRemuneration, ApplicationCloseDate); not yet seen on a live response.
 - Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.
 
 ## Working rules for this repo

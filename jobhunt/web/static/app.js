@@ -187,6 +187,17 @@
       const d = document.createElement('div');
       d.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot') + (m.offline ? ' offline' : '') + (m.thinking ? ' thinking' : '');
       const p = document.createElement('p'); p.textContent = m.content; d.appendChild(p);
+      if (m.sources && m.sources.length) {  // where the answer came from
+        const src = document.createElement('div'); src.className = 'srcs';
+        src.appendChild(document.createTextNode('From: '));
+        m.sources.forEach((s, i) => {
+          if (i) src.appendChild(document.createTextNode(' · '));
+          const el = document.createElement(s.url ? 'a' : 'span');
+          if (s.url) el.href = s.url;
+          el.textContent = s.label; src.appendChild(el);
+        });
+        d.appendChild(src);
+      }
       if (m.actions && m.actions.length) {
         const box = document.createElement('div'); box.className = 'acts';
         m.actions.forEach(a => {
@@ -257,7 +268,7 @@
         else {
           const out = await r.json();
           m = out && out.reply
-            ? { role: 'assistant', content: out.reply, actions: (out.actions || []).filter(Boolean), offline: out.offline }
+            ? { role: 'assistant', content: out.reply, actions: (out.actions || []).filter(Boolean), sources: out.sources || [], offline: out.offline }
             : { role: 'assistant', content: 'The local model sent back an empty answer. Try asking again.', offline: true };
         }
       } catch (e) {

@@ -357,6 +357,8 @@ details.adv[open] summary::after { content: "–"; }
   text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 750; }
 .msg .acts button.confirming { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
 .msg .acts .note { font-size: 11.5px; color: var(--muted); }
+.msg .srcs { margin-top: 8px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.msg .srcs a { color: var(--blue-ink); }
 .ask-suggest { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }
 .ask-suggest button { font: 750 12px var(--font); padding: 7px 10px; min-height: 36px; border: 2px solid var(--rule); background: var(--card); color: var(--fg); cursor: pointer; }
 .ask-suggest button:hover { background: var(--ink); color: var(--on-ink); }

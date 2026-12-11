@@ -103,6 +103,9 @@ scoring:
   # ollama | tfidf to force one
   embeddings: auto
   embed_model: nomic-embed-text
+  # Use a score learned from the jobs you saved, applied to and hid
+  # (python -m jobhunt learn --save). Off until you've trained one.
+  learned: false
   # Skills the built-in list doesn't know. Name: [regex, ...] or Name: [] to match the name itself
   extra_skills:
     # latex: []
@@ -132,7 +135,12 @@ tailor:
 
 assistant:
   # "Ask Scout" chat in the dashboard. Leave empty to use the deep-score model.
+  # It answers only from your resume, your jobs and Scout's settings, and says
+  # where each answer came from.
   model:
+  # How it finds the right passages: auto = keywords plus Ollama embeddings
+  # when nomic-embed-text is installed, off = keywords only
+  embeddings: auto
 
 # Tailored resumes go here, one folder per job
 output: applications

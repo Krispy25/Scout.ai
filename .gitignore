@@ -19,3 +19,8 @@ __pycache__/
 /scout.log
 /jobhunt.log
 /career_pages.db
+# downloaded test data and your own eval results
+/eval_data/
+/eval/report.md
+/eval/report.json
+learned_scorer.json

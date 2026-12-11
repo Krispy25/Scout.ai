@@ -35,7 +35,7 @@ def setup(home):
 
 def test_reply_and_only_valid_actions(home):
     cfg, conn, c, (acme, globex) = setup(home)
-    fake = FakeOllama({"reply": "Acme fits best.", "actions": [
+    fake = FakeOllama({"reply": "Acme fits best [S1].", "actions": [
         {"type": "save_job", "job_id": acme},
         {"type": "save_job", "job_id": "greenhouse:made-up:999"},   # not a real job: dropped
         {"type": "delete_everything"},                              # not an action: dropped
@@ -44,7 +44,8 @@ def test_reply_and_only_valid_actions(home):
         {"type": "add_title", "title": "marketing analyst"},
     ]})
     out = assistant.ask(fake, "m", conn, c, "resume text", "which job fits?", job_id=acme)
-    assert out["reply"] == "Acme fits best." and not out["offline"]
+    assert out["reply"] == "Acme fits best." and not out["offline"] and out["answered"]
+    assert out["sources"][0]["label"] == "Your board in Scout"   # citation markers become source links
     acts = out["actions"]
     assert [a["type"] for a in acts] == ["save_job", "search", "add_title"]
     save, search, add = acts
