@@ -31,7 +31,9 @@ class FetchReport:
 
 def fetch(conn, cfg: dict, client=None) -> FetchReport:
     data_dir = Path(cfg["database"]).parent if cfg.get("database") else None
-    jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"), data_dir=data_dir)
+    checked: set[tuple[str, str]] = set()
+    jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"),
+                              data_dir=data_dir, checked=checked)
     jobs += _directory_jobs(conn, cfg, client, data_dir)
     kept: list[Job] = []
     seen: set[str] = set()
@@ -44,7 +46,8 @@ def fetch(conn, cfg: dict, client=None) -> FetchReport:
     kept = dedupe(kept)
     new = db.upsert_jobs(conn, kept)
     # a company board lists every open job, so a job missing from it has closed
-    boards = {(j.source, j.company) for j in jobs if j.source in LISTING_SOURCES}
+    # (that includes a listed board that now has no jobs at all)
+    boards = {(j.source, j.company) for j in jobs if j.source in LISTING_SOURCES} | checked
     closed = db.mark_closed(conn, {j.id for j in kept}, boards)
     closed += db.expire_unseen(conn, set(SEARCHERS))
     return FetchReport(len(jobs), len(kept), new, closed, skipped)

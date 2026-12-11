@@ -217,7 +217,7 @@ label.lbl { display: block; font: 800 11.5px var(--font); letter-spacing: .07em;
 .list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .list li { display: flex; gap: 9px; font-size: 13.5px; color: var(--fg-2); }
 .list li svg { margin-top: 3px; }
-.list.good svg { color: var(--good); } .list.bad svg { color: var(--bad); } .list.accent svg { color: var(--blue-ink); }
+.list.good svg, .list li.good svg { color: var(--good); } .list.bad svg, .list li.bad svg { color: var(--bad); } .list.accent svg { color: var(--blue-ink); }
 .section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .desc { white-space: pre-wrap; color: var(--fg-2); font-size: 15px; line-height: 1.65; max-height: 560px; overflow: auto; }
 .desc.open { max-height: none; }

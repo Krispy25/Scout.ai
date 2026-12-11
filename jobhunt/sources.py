@@ -46,6 +46,16 @@ def _get_json(client: httpx.Client, url: str, params: dict | None = None):
     return r.json()
 
 
+def _join_places(first: str, others) -> str:
+    """One location string with every place a job is open in, first place first."""
+    out: list[str] = []
+    for place in [first, *(others or [])]:
+        place = (place or "").strip()
+        if place and place.lower() not in (x.lower() for x in out):
+            out.append(place)
+    return "; ".join(out)
+
+
 # ---------- Greenhouse ----------
 
 def fetch_greenhouse(client: httpx.Client, board: str) -> list[Job]:
@@ -90,7 +100,7 @@ def fetch_lever(client: httpx.Client, site: str) -> list[Job]:
     jobs = []
     for p in data:
         cats = p.get("categories") or {}
-        location = cats.get("location") or ""
+        location = _join_places(cats.get("location") or "", cats.get("allLocations"))
         created = p.get("createdAt")
         posted = (
             datetime.fromtimestamp(created / 1000, tz=timezone.utc).isoformat()
@@ -125,7 +135,13 @@ def fetch_ashby(client: httpx.Client, board: str) -> list[Job]:
             continue
         url = j.get("jobUrl") or ""
         job_id = j.get("id") or url.rstrip("/").rsplit("/", 1)[-1]
-        location = j.get("location") or ""
+        location = _join_places(
+            j.get("location") or "",
+            [x.get("location") for x in j.get("secondaryLocations") or [] if isinstance(x, dict)],
+        )
+        # Ashby sets isRemote on hybrid jobs too, so trust workplaceType when it's there
+        kind = (j.get("workplaceType") or "").lower()
+        remote = kind == "remote" if kind else bool(j.get("isRemote"))
         jobs.append(
             Job(
                 source="ashby",
@@ -137,8 +153,8 @@ def fetch_ashby(client: httpx.Client, board: str) -> list[Job]:
                 apply_url=j.get("applyUrl") or url,
                 description=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
                 posted_at=j.get("publishedAt") or "",
-                remote=bool(j.get("isRemote")) or "remote" in location.lower(),
-                extra={"employment_type": j.get("employmentType")},
+                remote=remote or "remote" in location.lower(),
+                extra={"employment_type": j.get("employmentType"), "workplace": j.get("workplaceType")},
             )
         )
     return jobs
@@ -424,9 +440,15 @@ KEYLESS_ON_BY_DEFAULT = True   # tests turn this off so they only hit what they 
 
 
 def fetch_all(sources: dict, client: httpx.Client | None = None,
-              profile: dict | None = None, data_dir=None) -> tuple[list[Job], list[str]]:
+              profile: dict | None = None, data_dir=None,
+              checked: set[tuple[str, str]] | None = None) -> tuple[list[Job], list[str]]:
     """Fetch every board, search and career page in config.
-    Returns (jobs, list of skipped boards/searches/pages)."""
+    Returns (jobs, list of skipped boards/searches/pages).
+
+    A board that answers but has no open jobs is listed too, as "lever/acme
+    (no open jobs)": usually the company moved to another job board.
+    If `checked` is given, every (source, board) that answered, even with no
+    jobs, is added to it, so the caller can close jobs that left that board."""
     own = client is None
     client = client or httpx.Client(
         timeout=20, headers={"User-Agent": USER_AGENT}, follow_redirects=True
@@ -464,6 +486,11 @@ def fetch_all(sources: dict, client: httpx.Client | None = None,
                     found = fetch(client, board)
                     log.info("%s/%s: %d jobs", source, board, len(found))
                     jobs.extend(found)
+                    if checked is not None:
+                        checked.add((source, board))
+                    if not found:
+                        log.warning("%s/%s has no open jobs: check the board name", source, board)
+                        skipped.append(f"{source}/{board} (no open jobs)")
                 except (httpx.HTTPError, ValueError) as e:
                     log.warning("%s/%s skipped: %s", source, board, e)
                     skipped.append(f"{source}/{board}")

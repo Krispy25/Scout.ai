@@ -144,3 +144,52 @@ def test_old_database_gets_new_columns(tmp_path):
     c.commit(); c.close()
     conn = db.connect(path)
     assert "extra" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
+
+
+def test_ashby_hybrid_is_not_remote_and_extra_places_count():
+    from jobhunt import filters
+    from jobhunt.sources import fetch_ashby
+    jobs_json = {"jobs": [
+        {"id": "h1", "title": "Data Analyst", "location": "Austin, TX", "isRemote": True,
+         "workplaceType": "Hybrid", "descriptionPlain": "SQL."},
+        {"id": "h2", "title": "Data Scientist", "location": "Austin, TX", "isRemote": True,
+         "workplaceType": "Hybrid", "descriptionPlain": "Python.",
+         "secondaryLocations": [{"location": "Remote (US)"}, {"location": "Portland, OR"}]},
+        {"id": "h3", "title": "Data Engineer", "location": "Boise, ID", "isRemote": True,
+         "workplaceType": "Remote", "descriptionPlain": "Spark."},
+        {"id": "h4", "title": "Data Analyst II", "location": "Austin, TX", "isRemote": True,
+         "descriptionPlain": "No workplaceType: fall back to isRemote."},
+    ]}
+    c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=jobs_json)))
+    jobs = {j.source_id: j for j in fetch_ashby(c, "acme")}
+    assert [jobs[k].remote for k in ("h1", "h2", "h3", "h4")] == [False, True, True, True]
+    assert jobs["h2"].location == "Austin, TX; Remote (US); Portland, OR"
+    portland = {"locations": ["Portland"], "remote_ok": False}
+    assert not filters.location_ok(jobs["h1"], portland)
+    assert filters.location_ok(jobs["h2"], portland)
+
+
+def test_lever_lists_every_location():
+    from jobhunt.sources import fetch_lever
+    data = [{"id": "x1", "text": "Data Scientist", "workplaceType": "hybrid",
+             "categories": {"location": "Denver, CO", "allLocations": ["Denver, CO", "Columbus, OH"]}}]
+    c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=data)))
+    j = fetch_lever(c, "acme")[0]
+    assert j.location == "Denver, CO; Columbus, OH" and j.remote is False
+
+
+def test_remote_jobs_abroad_are_dropped_unless_you_listed_the_place():
+    from jobhunt import filters
+    def job(loc):
+        return Job(source="greenhouse", company="acme", source_id=loc, title="Data Analyst",
+                   location=loc, url="", apply_url="", description="", posted_at="", remote=True)
+    us = {"locations": ["Columbus", "Ohio"], "remote_ok": True}
+    keep = lambda loc, prof=us: filters.location_ok(job(loc), prof)  # noqa: E731
+    assert not keep("Remote - India")
+    assert not keep("Remote - Canada")
+    assert not keep("London, UK; Remote (Europe)")
+    assert keep("Remote - USA")
+    assert keep("Remote")
+    assert keep("New York, NY (HQ); Remote (Canada); Remote (US)")
+    assert keep("Remote (Canada) or Columbus, OH")
+    assert keep("Remote - Canada", {"locations": ["Canada"], "remote_ok": True})

@@ -236,6 +236,8 @@
     <section class="panel pad">
       <span class="kicker">The full read</span>
       <p style="margin:10px 0 0;font-weight:650;font-size:16px;line-height:1.45">{{ deep.verdict }}</p>
+      {% if deep.requirements %}<div class="sub">Must-haves</div>
+        <ul class="list">{% for r in deep.requirements %}<li class="{{ 'good' if r.shown else 'bad' }}">{{ icon("check" if r.shown else "x") }}<span>{{ r.need }}</span></li>{% endfor %}</ul>{% endif %}
       {% if deep.strengths %}<div class="sub">Strengths</div>
         <ul class="list good">{% for x in deep.strengths %}<li>{{ icon("check") }}<span>{{ x }}</span></li>{% endfor %}</ul>{% endif %}
       {% if deep.gaps %}<div class="sub">Gaps</div>
@@ -249,6 +251,7 @@
       {{ meter("Meaning match", details.semantic, "How close the posting and your resume are overall (" ~ (details.semantic_backend or "-") ~ ")") }}
       {{ meter("Skills match", details.skills, "Required skills count double") }}
       {{ meter("Fit checks", details.fit, "Seniority, years asked and location") }}
+      {% if details.reach and details.reach < 1 %}<p class="muted small" style="margin:8px 0 0">Above your level, so this score keeps {{ (details.reach * 100)|round|int }}% of its points.</p>{% endif %}
       {% if details.matched_skills %}<div class="sub">You have</div>
         <div class="gaps">{% for x in details.matched_skills %}<span class="chip good">{{ x }}</span>{% endfor %}</div>{% endif %}
       {% if details.missing_required %}<div class="sub">Missing, required</div>

@@ -48,10 +48,12 @@ def test_profile_has_bullet_ids(tools):
 
 
 def test_claude_review_ranks_and_status_hides(tools):
+    first = tools.search_jobs()[0]["id"]
+    tools.save_review(first, 12, "Poor fit", [], ["dbt"], [])
+    top = tools.search_jobs()
+    assert top[-1]["id"] == first and top[-1]["review_score"] == 12  # the review sets its place
     last = tools.search_jobs()[-1]["id"]
     tools.save_review(last, 97, "Strong fit", ["SQL"], ["dbt"], ["Tableau work"])
-    top = tools.search_jobs()
-    assert top[0]["id"] == last and top[0]["review_score"] == 97
     assert tools.get_job(last)["review"]["model"] == "claude"
     with pytest.raises(ValueError):
         tools.save_review(last, 140, "x")

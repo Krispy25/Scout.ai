@@ -8,6 +8,9 @@ Skills match   Share of the job's skills found in the resume. Required skills co
                double; a missing must-have hurts more than a missing nice-to-have.
 Fit checks     Seniority, years of experience and location against your profile.
 
+A job well above your level (two levels up, or far more years than you have)
+is then scaled down, so a senior role can't top the board on skills alone.
+
 It ranks hundreds of jobs in seconds. Pass 2 (deep.py) then reads the shortlist.
 """
 
@@ -28,7 +31,24 @@ DEFAULT_WEIGHTS = {"semantic": 0.50, "skills": 0.35, "fit": 0.15}
 
 # Raw cosine similarity is squeezed into 0..1 using these ranges, so scores mean
 # roughly the same thing run to run (and an auto-apply threshold stays stable).
-CALIBRATION = {"tfidf": (0.03, 0.30), "ollama": (0.45, 0.80)}
+# Set from ~640 live Greenhouse/Lever/Ashby postings (2026-12-11): after the title
+# filter, nomic-embed-text gave 0.61 (1st pct) / 0.68 (median) / 0.75 (max) and
+# TF-IDF 0.018 / 0.042 / 0.111.
+CALIBRATION = {"tfidf": (0.02, 0.11), "ollama": (0.58, 0.76)}
+
+# How much of the score a too-senior job keeps, by its seniority / years fit.
+# Two levels above you (fit 0) keeps 60%; one level above (0.35) keeps 85%.
+_REACH = {"seniority": [(0.0, 0.6), (0.35, 0.85)], "years": [(0.0, 0.6), (0.15, 0.8)]}
+
+
+def _reach_factor(fit_parts: dict) -> float:
+    factor = 1.0
+    for part, steps in _REACH.items():
+        for at_most, keep in steps:
+            if fit_parts[part] <= at_most:
+                factor = min(factor, keep)
+                break
+    return factor
 
 LEVELS = {"intern": 0, "entry": 1, "mid": 2, "senior": 3, "staff": 4}
 _LEVEL_PATTERNS = [
@@ -51,7 +71,7 @@ def job_level(title: str) -> int | None:
 
 
 _YEARS = re.compile(
-    r"(?<![\d.])(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years|yrs)",
+    r"(?<![\d.])(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years|yrs|yoe\b)",
     re.I,
 )
 
@@ -62,7 +82,8 @@ def years_required(description: str) -> int | None:
     for m in _YEARS.finditer(description):
         window = description[m.end(): m.end() + 60].lower()
         before = description[max(0, m.start() - 40): m.start()].lower()
-        if "experience" in window or "experience" in before or "industry" in window:
+        if "experience" in window or "experience" in before or "industry" in window \
+                or m.group(0).lower().endswith("yoe"):  # "3+ YOE" = years of experience
             n = int(m.group(1))
             if 0 <= n <= 15:
                 found.append(n)
@@ -224,7 +245,8 @@ def score_jobs(
         parts = {"semantic": semantic, "skills": skills_score, "fit": fit}
         used = {k: w for k, w in weights.items() if parts.get(k) is not None}
         total_w = sum(used.values()) or 1.0
-        score = 100 * sum(parts[k] * w for k, w in used.items()) / total_w
+        reach = _reach_factor(fit_parts)
+        score = 100 * reach * sum(parts[k] * w for k, w in used.items()) / total_w
 
         results.append(
             ScoreResult(
@@ -236,6 +258,7 @@ def score_jobs(
                     "skills": None if skills_score is None else round(skills_score, 3),
                     "fit": round(fit, 3),
                     "fit_parts": {k: round(v, 2) for k, v in fit_parts.items()},
+                    "reach": reach,
                     "job_level": lvl,
                     "years_required": yrs,
                     "matched_skills": sorted({s for g, _ in met for s in g & resume_skills}),

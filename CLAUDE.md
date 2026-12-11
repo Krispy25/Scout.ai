@@ -280,7 +280,8 @@ jobhunt/
                "X or Y" lines become one requirement
   scoring.py   pass 1: 50% meaning match (Ollama embeddings or TF-IDF fallback)
                + 35% skills (required x2) + 15% fit (seniority, years, location)
-  deep.py      pass 2: local model returns JSON {score, verdict, strengths, gaps, highlight}
+  deep.py      pass 2: local model lists requirements with resume quotes, level,
+               field, verdict, strengths, gaps, highlight; Scout computes the score
   llm.py       tiny Ollama client: available, has_model, embed, chat_json
   resume.py    load resume from .pdf / .tex / .md / .txt
   resume_struct.py  resume text -> resume.json sections/bullets (step 4)
@@ -331,7 +332,7 @@ docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        179 pytest tests (5 skip without a browser or real data); network,
+tests/        185 pytest tests (a few skip without a browser or real data); network,
               Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
@@ -345,22 +346,57 @@ Manual run: `pip install -r requirements.txt`, `python -m jobhunt init`, edit
 `config.yaml`, put a resume next to it, `python -m jobhunt run --every 60`.
 Test: `python -m pytest -q`.
 
-### Not yet verified against live data (do this first)
+### Live-data check (step 1b, done 2026-12-11 on the maintainer's Mac)
 
-1. Run against the real feeds. The company board names in
-   `config.example.yaml` are guesses; fix or replace the ones that 404.
-2. Check that real Greenhouse/Lever/Ashby responses parse (field names were
-   built from their docs; Ashby's `id` and Lever's `createdAt` are handled as
-   optional).
-3. Calibrate pass 1: `CALIBRATION` in `scoring.py` maps raw cosine to 0..1
-   (TF-IDF 0.03-0.30, Ollama 0.45-0.80). With a few hundred real jobs, look at
-   `semantic_raw` spread and adjust so a strong match lands around 80-90.
-4. Sanity-check the top 20 by hand and tune weights in config.
+What the first real run found and what changed:
+
+- **Boards:** the 17 boards then in the starter list all answered (~4,900
+  jobs, under 10 s) once fixed: Plaid had moved from Lever to Ashby and
+  Spotify had left all three (own careers site). Real Greenhouse/Lever/Ashby
+  responses parse with full descriptions, dates and locations. (The starter
+  list has since been replaced by the company directory; the extra-company
+  lists in `config.example.yaml` start empty.)
+- **Empty boards:** a board that answers with no jobs is now named in the
+  status line as "lever/acme (no open jobs)" (usually the company moved), and
+  its old jobs close (`fetch_all(checked=...)`). A board that errors closes
+  nothing.
+- **Ashby `isRemote` is true for hybrid jobs**, which let office jobs through
+  as remote. Remote now comes from `workplaceType` when present. Ashby
+  `secondaryLocations` and Lever `allLocations` are joined into the location
+  ("Austin, TX; Remote (US); Portland, OR") so every city counts for the filter.
+- **Remote jobs abroad** ("Remote - India", "Remote (Canada)") are dropped
+  unless one of the places is in the US or in the user's own list
+  (`filters._only_abroad`).
+- **Pass-1 calibration** from ~640 title-matched live jobs: nomic-embed-text
+  raw cosine 0.61 / 0.68 / 0.75 (1st pct / median / max), TF-IDF
+  0.018 / 0.042 / 0.111. `CALIBRATION` is now ollama (0.58, 0.76), tfidf
+  (0.02, 0.11). Strong matches land 80-95. TF-IDF depends on posting length
+  (tiny test postings hit 100), so tests don't assume fixed TF-IDF numbers.
+- **Too-senior jobs** were topping the board on skills alone (fit is only
+  15%). Now the whole score is scaled by `reach` (`scoring._REACH`): two levels
+  above the user, or 5+ years short, keeps 60%; one level above keeps 85%.
+  The job page says so. "3+ YOE" now counts as years asked.
+- **"security" skill** matched any mention ("our security team"); it now
+  needs real security terms (cybersecurity, appsec, threat modeling...).
+- **Pass 2 with real qwen2.5:7b** gave every job exactly 75 when asked for a
+  number. Now the model lists up to 6 requirements, each with a quote from
+  the resume, plus level (fits / stretch / too senior) and field (same / near
+  / different); Scout computes the score (50% requirements shown, 25% level,
+  25% field) and counts a requirement only if its quote's words are really in
+  the resume (`deep.evidence_ok`), which catches "N/A" and invented quotes.
+  About 10 s a job. The job page shows a "Must-haves" checklist. Deep scores
+  run lower than pass 1 (good matches ~65-85), so an auto-mode threshold of 85
+  will fire rarely; revisit once there's more data.
+- Pytest only collects `tests/` (`pytest.ini`), since `_backup/` has an old
+  copy of the tests.
+
+Still open from 1b: degree requirements (PhD / Master's internships rank high
+in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
 
 ## Roadmap
 
 - [x] Step 1: job fetcher + two-pass scorer + CLI
-- [ ] Step 1b: live-data check and calibration (above)
+- [x] Step 1b: live-data check and calibration (above)
 - [x] Step 2: Adzuna, USAJobs, JobSpy (opt-in, `extra.manual_apply`), dedupe
       across sources (company + title + city; company board wins, others in
       `extra.also_on`); search-site jobs close after 14 days unseen
@@ -442,10 +478,9 @@ Test: `python -m pytest -q`.
 
 ## Open items (need a real computer or a decision)
 
-- Live feeds (step 1b): this cloud workspace can't reach Greenhouse, Lever or
-  Ashby, so the first real run happens on the maintainer's computer via `./start.sh`.
 - A real Tectonic PDF build (`brew install tectonic` is in init.sh) and
-  rewording with a real qwen2.5 model are unverified.
+  rewording with a real qwen2.5 model are unverified (Tectonic and the
+  models are installed on the maintainer's Mac, so this can be checked there).
 - Ask Scout has only been tested with a fake model; check answer quality and
   speed with qwen2.5:7b on a real computer: `python -m jobhunt eval --model
   qwen2.5:7b` (and with `--embeddings off`), then tune the system prompt or the

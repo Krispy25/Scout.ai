@@ -189,6 +189,22 @@ def test_closed_jobs_drop_out(tmp_path):
     assert pipeline.fetch(conn, cfg, client=mock_client()).closed == 1
 
 
+def test_empty_board_is_reported_and_its_jobs_close(tmp_path):
+    conn = db.connect(tmp_path / "jobs.db")
+    cfg = {"sources": {"greenhouse": ["acme"]}, "profile": PROFILE, "scoring": {}, "deep": {}}
+    pipeline.fetch(conn, cfg, client=mock_client())
+    open_before = conn.execute("SELECT COUNT(*) FROM jobs WHERE active=1").fetchone()[0]
+    assert open_before > 0
+    empty = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"jobs": []})))
+    rep = pipeline.fetch(conn, cfg, client=empty)
+    assert rep.skipped_boards == ["greenhouse/acme (no open jobs)"]
+    assert rep.closed == open_before
+    # a board that errors (404, timeout) closes nothing
+    pipeline.fetch(conn, cfg, client=mock_client())
+    gone = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
+    assert pipeline.fetch(conn, cfg, client=gone).closed == 0
+
+
 # ---------- pass 2 ----------
 
 class FakeOllama:
@@ -204,6 +220,24 @@ class FakeOllama:
     def chat_json(self, model, system, user):
         assert "RESUME:" in user and "JOB DESCRIPTION:" in user
         return self.reply
+
+
+def test_deep_score_counts_only_requirements_the_resume_shows():
+    reply = {"score": 75,  # a number from the model is ignored when it lists requirements
+             "requirements": [
+                 {"need": "SQL", "evidence": "SQL"},
+                 {"need": "Python", "evidence": "Python"},
+                 {"need": "Kubernetes", "evidence": "Deployed services on Kubernetes clusters"},  # not on the resume
+                 {"need": "Spark", "evidence": "N/A"},
+                 {"need": "sql", "evidence": "SQL"},  # repeated: counted once
+             ],
+             "level": "fits", "field": "same", "verdict": "Good", "gaps": ["Spark"]}
+    s, d = deep_score(FakeOllama(reply), "m", RESUME, {"title": "Data Analyst", "description": "SQL"})
+    assert [r["shown"] for r in d["requirements"]] == [True, True, False, False]
+    assert s == round(100 * (0.5 * 0.5 + 0.25 + 0.25), 1)
+    s2, _ = deep_score(FakeOllama({**reply, "level": "too senior", "field": "different"}), "m", RESUME,
+                       {"title": "Staff Engineer", "description": "Go"})
+    assert s2 < s - 40
 
 
 def test_deep_score_parses_and_clamps():
@@ -260,3 +294,19 @@ def test_ollama_embeddings_used_when_available():
 def test_ollama_chat_json_through_deep():
     s, d = deep_score(ollama_mock(), "qwen2.5:7b", RESUME, {"title": "Data Analyst", "description": "SQL"})
     assert s == 81 and d["verdict"] == "Good fit"
+
+
+def test_too_senior_jobs_keep_only_part_of_their_score():
+    desc = "Requirements:\n- Python, SQL, statistics\n"
+    base = {"description": desc, "location": "", "remote": True}
+    res = scoring.score_jobs(RESUME, [{**base, "title": "Data Analyst"},
+                                      {**base, "title": "Senior Data Analyst"},
+                                      {**base, "title": "Data Analyst", "description": desc + "8+ years of experience"}],
+                             {**PROFILE, "level": "entry", "years_experience": 1})
+    assert [r.details["reach"] for r in res] == [1.0, 0.6, 0.6]
+    assert res[1].score < 0.65 * res[0].score and res[2].score < 0.65 * res[0].score
+
+
+def test_years_written_as_yoe():
+    assert scoring.years_required("PhD or Master's degree w/ 3+ YOE in Computer Science") == 3
+    assert scoring.years_required("Join our yoeman team of 5 people") is None

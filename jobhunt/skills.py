@@ -98,7 +98,11 @@ SKILLS: dict[str, list[str]] = {
     "data structures": ["data structures", "algorithms"],
     "testing": ["unit test(?:s|ing)?", "test automation", "pytest", "jest"],
     "agile": ["agile", "scrum"],
-    "security": ["security", "cybersecurity"],
+    # not plain "security": postings mention "our security team" or
+    # "privacy and security" far more often than they ask for the skill
+    "security": ["cybersecurity", "cyber security", "information security", "infosec",
+                 "application security", "appsec", "network security", "security engineering",
+                 "security operations", "threat model(?:ing|ling)?", "penetration testing"],
     # finance and domain
     "financial modeling": ["financial model(?:ing|ling|s)?"],
     "quantitative analysis": ["quantitative analysis", "quantitative research", "quant"],
