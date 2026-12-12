@@ -7,7 +7,7 @@ from company career boards every hour, scores each one against your resume,
 and shows you the best matches first.
 
 No accounts, no API keys, no server costs. Your resume never leaves your machine.
-Free and open source (MIT). Website: https://krispy25.github.io/scout-jobs/
+Free for personal use (PolyForm Noncommercial; commercial use needs permission). Website: https://krispy25.github.io/scout-jobs/
 
 ![The board: every job ranked against your resume, from New to Applied](docs/assets/shots/board.png)
 
@@ -375,4 +375,4 @@ The full plan is in [eval/PLAN.md](eval/PLAN.md); the feedback loop is in
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Archivo font: SIL Open Font License (`jobhunt/web/static/fonts/OFL.txt`).
+Free for personal, noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Using Scout, its code or its design in a commercial product, service or business needs the author's permission first: open an issue to ask. Versions released before this change were under MIT. Archivo font: SIL Open Font License (`jobhunt/web/static/fonts/OFL.txt`).

@@ -35,11 +35,12 @@ how the maintainer wants things done gets recorded here in the same commit.
 
 ## What this is
 
-A free, open-source job-hunt assistant that runs entirely on the user's own
+A free, source-available job-hunt assistant that runs entirely on the user's own
 computer. It pulls fresh jobs every hour, scores each one against the user's
 resume, tailors a resume for the job they pick, and fills in the application.
 Repo: `Krispy25/scout-jobs` on GitHub (renamed from Resume-Automation, then
-Scout.ai, on 2026-12-10), MIT licensed.
+Scout.ai, on 2026-12-10). Licensed PolyForm Noncommercial 1.0.0 since 2026-12-12
+(was MIT): free for personal use, commercial use needs Kris's permission.
 
 ## Decisions (don't reverse these without asking the maintainer)
 
@@ -155,8 +156,9 @@ Scout.ai, on 2026-12-10), MIT licensed.
   count via the GitHub API, hidden if unreachable). Default hosting is GitHub
   Pages from main /docs -> krispy25.github.io/scout-jobs. `scout.github.io`
   would need a GitHub account or org named "scout" (taken). Alternatives: a new
-  free org name (e.g. `<name>.github.io`) or a custom domain. MIT license
-  (2026-12-10, `LICENSE`). The repo is public and the site is live at
+  free org name (e.g. `<name>.github.io`) or a custom domain. License: MIT on
+  2026-12-10, switched to PolyForm Noncommercial 1.0.0 on 2026-12-12 at Kris's
+  ask (free for personal use, commercial use needs his permission; `LICENSE`). The repo is public and the site is live at
   https://krispy25.github.io/scout-jobs/ (Pages from main /docs; the cloud
   proxy can't change repo settings or reach github.io, so check it from a real
   browser). The repo was renamed twice on 2026-12-10 (Resume-Automation ->
