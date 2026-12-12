@@ -293,7 +293,10 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         c = cfg()
         c["tailor"] = {**(c.get("tailor") or {}), "reword": reword}
         made = pipeline.tailor_job(conn(), c, job_id, ollama=Ollama(c["ollama_url"]))
-        msg = made["pdf_problem"] or "Tailored. Check the changes, then approve."
+        cut = len(made.get("cut_to_fit") or [])
+        msg = made["pdf_problem"] or ("Tailored. Check the changes, then approve." if not cut else
+                                      f"Tailored and kept to one page: left out {cut} bullet{'s' if cut != 1 else ''} "
+                                      "that matter least for this job (listed in the changes). Check them, then approve.")
         return RedirectResponse(f"/job/{job_id}?msg={quote(msg)}", status_code=303)
 
     @app.post("/job/{job_id}/edit")
@@ -319,8 +322,15 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             (folder / "resume.tex").write_text(render.to_tex(data), encoding="utf-8")
         msg = "Saved."
         try:
-            if render.compile_pdf(folder / "resume.tex") is None:
+            built = render.compile_pdf(folder / "resume.tex")
+            if built is None:
                 msg = "Saved. Install Tectonic to get a PDF: brew install tectonic"
+            else:
+                from . import onepage
+                limit, pages = onepage.settings(c), onepage.page_count(built)
+                if limit and pages > limit:
+                    msg = (f"Saved, but it's now {pages} pages. Shorten or clear a bullet or two to keep it "
+                           f"to {limit} page{'s' if limit != 1 else ''}.")
         except Exception as e:
             msg = f"Saved, but the PDF failed: {e}"[:300]
         db.set_approved(cn, job_id, "approve" in form)

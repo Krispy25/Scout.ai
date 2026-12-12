@@ -124,14 +124,17 @@ def _plain(tex_fragment: str) -> str:
 _ITEM = re.compile(r"(\\(?:item|resumeItem)\b\s*)(\{)?")
 
 
-def patch_user_tex(src: str, replacements: dict[str, str]) -> tuple[str, list[str]]:
+def patch_user_tex(src: str, replacements: dict[str, str], drop: set[str] | None = None) -> tuple[str, list[str]]:
     """Swap the text of bullets in the user's own .tex.
 
-    replacements maps original bullet text -> new text. Returns (new source,
-    originals that couldn't be found). A swapped bullet loses inline formatting
-    (bold, links) inside it; the rest of the document is untouched.
+    replacements maps original bullet text -> new text. drop holds original
+    bullet texts to leave out (to fit one page); only a bullet that sits alone
+    on its line is removed. Returns (new source, originals that couldn't be
+    found). A swapped bullet loses inline formatting (bold, links) inside it;
+    the rest of the document is untouched.
     """
     wanted = {re.sub(r"\s+", " ", k).strip().lower(): (k, v) for k, v in replacements.items()}
+    gone = {re.sub(r"\s+", " ", k).strip().lower() for k in (drop or set())}
     found: set[str] = set()
     out: list[str] = []
     for line in src.splitlines(keepends=True):
@@ -148,6 +151,9 @@ def patch_user_tex(src: str, replacements: dict[str, str]) -> tuple[str, list[st
                 stripped = line[start:].rstrip("\n")
                 body, tail = stripped, line[start + len(stripped):]
             key = _plain(body)
+            rest = tail[1:] if m.group(2) else tail       # after \resumeItem's own closing brace
+            if key in gone and not line[:m.start()].strip() and not rest.strip():
+                continue                                  # leave this bullet out
             if key in wanted:
                 orig, new = wanted[key]
                 found.add(key)

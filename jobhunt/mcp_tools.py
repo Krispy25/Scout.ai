@@ -216,6 +216,8 @@ class ScoutTools:
             "pdf": made["pdf"],
             "tex": made["tex"],
             "pdf_problem": made["pdf_problem"],
+            "pages": made.get("pages"),
+            "left_out_to_fit_one_page": [c["text"] for c in made.get("cut_to_fit") or []],
             "changes_applied": len(res.changes),
             "blocked_rewrites": [{"where": c.where, "tried": c.after, "why": c.why} for c in res.rejected],
             "gaps_not_added": res.gaps,

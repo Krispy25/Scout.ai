@@ -261,6 +261,16 @@ Scout.ai, on 2026-12-10), MIT licensed.
 - **Never get around a CAPTCHA**; stop and queue for the user.
 - **Tailoring never invents experience.** It rewords and reorders what's on
   the resume and flags missing skills instead of adding them.
+- **Tailored resumes are one page** (`onepage.py`, `tailor.max_pages`, default
+  1, 0 = no limit). Kris asked for it. Enforced by measuring, not by prompt: with
+  Tectonic it builds the PDF in `<folder>/.fit/` and counts pages (pypdf),
+  otherwise it estimates lines. To fit it leaves out the bullets that matter
+  least for the job (skills match, then word overlap, later bullets first),
+  never a role's first bullet, a role, education, headings or contact; the
+  summary goes only as a last resort and never from the user's own .tex. A
+  binary search keeps the number of builds small. Cuts are listed in
+  `changes.md` under "Left out to fit one page"; the original resume is never
+  changed. Edits on the job page that push it past the limit get a warning.
 - **Privacy:** resumes and answers stay on the computer except in the
   application itself. Personal files (`config.yaml`, `jobs.db`, `resume.*`) are
   gitignored.
@@ -286,6 +296,8 @@ jobhunt/
   resume.py    load resume from .pdf / .tex / .md / .txt
   resume_struct.py  resume text -> resume.json sections/bullets (step 4)
   tailor.py    reorder + checked rewording for one job (step 4)
+  onepage.py   keeps a tailored resume within tailor.max_pages (cuts least
+               relevant bullets, measured by PDF page count or an estimate)
   render.py    resume.json -> LaTeX -> PDF via Tectonic (step 4)
   pipeline.py  fetch -> score -> deep, used by the CLI (and the server next)
   assistant.py "Ask Scout" chat: gathers numbered sources, asks the local model

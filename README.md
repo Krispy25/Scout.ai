@@ -211,6 +211,12 @@ to highlight. Run `jobhunt show <id>` to see it.
   resume doesn't show, can't add a number, can't grow much longer. A rewrite
   that fails is dropped and listed under "blocked" in `changes.md`.
 - **Gaps are listed, never added.**
+- **One page:** if the tailored resume runs past one page, Scout leaves out the
+  bullets that matter least for this job until it fits (it never drops a whole
+  role, and drops the summary only as a last resort). What it left out is
+  listed in `changes.md`; your original resume keeps everything. With Tectonic
+  installed it counts the real PDF pages, otherwise it estimates. Change the
+  limit with `tailor.max_pages` in `config.yaml` (0 means no limit).
 - The first run turns your resume into `resume.json`. Open it once and fix
   anything the parser got wrong (a bullet in the wrong role, a missed heading).
 - If your resume is a `.tex` file, your own template is kept and only the

@@ -151,6 +151,9 @@ tailor:
   model:
   # If your resume is a .tex file: keep your own template and only swap bullet text
   keep_my_template: true
+  # Longest a tailored resume may be. Scout leaves out the bullets that matter
+  # least for the job until it fits (never a whole role). 0 = no limit.
+  max_pages: 1
 
 assistant:
   # "Ask Scout" chat in the dashboard. Leave empty to use the deep-score model.

@@ -51,6 +51,7 @@ class TailorResult:
     gaps: list[str] = field(default_factory=list)          # job skills the resume doesn't show
     matched: list[str] = field(default_factory=list)
     reworded_by: str | None = None                          # model name, or None
+    cut: list[dict] = field(default_factory=list)           # left out to fit one page {"where", "text"}
 
 
 # ---------- relevance ----------
@@ -265,6 +266,12 @@ def changes_markdown(result: TailorResult, job: dict) -> str:
         lines.append("None.")
     for c in result.changes:
         lines += [f"### {c.where}", f"- before: {c.before or '(empty)'}", f"- after: {c.after}", ""]
+    if result.cut:
+        lines += ["## Left out to fit one page", "",
+                  "These matter least for this job. Your original resume still has them.", ""]
+        for c in result.cut:
+            lines += [f"- {c['where']}: {c['text']}"]
+        lines.append("")
     if result.rejected:
         lines += ["## Rewrites that were blocked", ""]
         for c in result.rejected:

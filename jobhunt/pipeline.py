@@ -202,26 +202,63 @@ def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: 
     out_root = Path(cfg.get("output") or Path(cfg["database"]).parent / "applications")
     folder = out_root / f"{_slug(job['company'], 20)}-{_slug(job['title'])}"
     folder.mkdir(parents=True, exist_ok=True)
+
+    # one page at most (tailor.max_pages): leave out the bullets that matter least for this job
+    from . import onepage
+    max_pages = onepage.settings(cfg)
+    own_tex = str(cfg.get("resume", "")).lower().endswith(".tex") and tcfg.get("keep_my_template", True)
+    reps = {c.before: c.after for c in result.changes if c.where.startswith("bullet b")}
+    original = {b["id"]: b["text"] for s in resume.get("sections") or [] for e in s.get("entries") or []
+                for b in e.get("bullets") or []}
+    src = Path(cfg["resume"]).read_text(encoding="utf-8", errors="ignore") if own_tex else ""
+
+    def tex_for(res: dict) -> tuple[str, list[str]]:
+        if own_tex:   # your own template: only bullet text is swapped (and cut bullets left out)
+            kept = {b["id"] for s in res.get("sections") or [] for e in s.get("entries") or []
+                    for b in e.get("bullets") or []}
+            drop = {t for i, t in original.items() if i not in kept}
+            return render.patch_user_tex(src, reps, drop=drop)
+        return render.to_tex(res), []
+
+    tex_name = "resume.tex"
+    tex_path = folder / tex_name
+    measure = None
+    if pdf and max_pages and render.tectonic_path():
+        fit_dir = folder / ".fit"
+        fit_dir.mkdir(exist_ok=True)
+
+        def measure(res: dict) -> int | None:
+            t = fit_dir / "resume.tex"
+            t.write_text(tex_for(res)[0], encoding="utf-8")
+            try:
+                built = render.compile_pdf(t)
+                return onepage.page_count(built) if built else None
+            except Exception as e:   # can't build: fall back to the estimate
+                log.warning("couldn't measure the resume's length: %s", e)
+                return None
+    cuts, pages = [], None
+    if max_pages:
+        fitted, cuts, pages = onepage.fit(result.resume, job, max_pages, measure, extra, allow_summary=not own_tex)
+        if cuts:
+            result.resume = fitted
+            result.cut = cuts
+    if measure is not None:
+        import shutil
+        shutil.rmtree(folder / ".fit", ignore_errors=True)
+
     (folder / "resume.json").write_text(json.dumps(result.resume, indent=2, ensure_ascii=False), encoding="utf-8")
     (folder / "changes.md").write_text(tailor.changes_markdown(result, job), encoding="utf-8")
     (folder / "meta.json").write_text(json.dumps({
         "gaps": result.gaps, "matched": result.matched, "reworded_by": result.reworded_by,
         "changes": len(result.changes), "blocked": len(result.rejected),
+        "max_pages": max_pages, "cut_to_fit": len(cuts),
     }, indent=2), encoding="utf-8")
     (folder / "job.txt").write_text(f"{job['title']} at {job['company']}\n{row['url']}\n\n{job['description']}",
                                     encoding="utf-8")
 
-    tex_name = "resume.tex"
-    if str(cfg.get("resume", "")).lower().endswith(".tex") and tcfg.get("keep_my_template", True):
-        # your own template: only bullet text is swapped
-        src = Path(cfg["resume"]).read_text(encoding="utf-8", errors="ignore")
-        reps = {c.before: c.after for c in result.changes if c.where.startswith("bullet b")}
-        tex, missing = render.patch_user_tex(src, reps)
-        if missing:
-            log.warning("%d reworded bullets weren't found in your .tex and were left as they were", len(missing))
-    else:
-        tex = render.to_tex(result.resume)
-    tex_path = folder / tex_name
+    tex, missing = tex_for(result.resume)
+    if missing:
+        log.warning("%d reworded bullets weren't found in your .tex and were left as they were", len(missing))
     tex_path.write_text(tex, encoding="utf-8")
 
     pdf_path, pdf_problem = None, None
@@ -230,8 +267,13 @@ def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: 
             pdf_path = render.compile_pdf(tex_path)
             if pdf_path is None:
                 pdf_problem = "Tectonic isn't installed, so only the .tex was made. Install: brew install tectonic"
+            elif max_pages:
+                pages = onepage.page_count(pdf_path)
         except Exception as e:  # keep the .tex even if LaTeX fails
             pdf_problem = str(e)
+    if max_pages and pages and pages > max_pages and not pdf_problem:
+        pdf_problem = (f"The tailored resume is still {pages} pages after leaving out every extra bullet. "
+                       "Shorten a few bullets on the job page and save.")
     cover_files = None
     if (cfg.get("cover_letter") or {}).get("enabled", True):
         from . import cover
@@ -249,6 +291,8 @@ def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: 
         "tex": str(tex_path),
         "pdf": str(pdf_path) if pdf_path else None,
         "pdf_problem": pdf_problem,
+        "pages": pages,
+        "cut_to_fit": cuts,
         "cover": cover_files,
         "result": result,
     }
