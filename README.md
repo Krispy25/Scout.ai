@@ -339,6 +339,14 @@ Put keys in Settings (or `config.yaml`, or the `ADZUNA_APP_ID`/`ADZUNA_APP_KEY`,
 The same job found on several sites is kept once, preferring the company's own
 board (full text, real application form), with links to the other copies.
 
+**Only recent jobs.** From every source, Scout keeps only jobs posted in the
+last 90 days (Settings, "Only jobs posted in the last", or
+`profile.max_posted_days` in `config.yaml`; 0 means no limit). Older jobs
+already on your list are taken off it on the next fetch; jobs you saved,
+tailored or applied to stay. A job with no posted date is kept until Scout has
+known it for 90 days. Adzuna's own 7-day and JobSpy's 72-hour search windows
+are tighter and still apply.
+
 ## Tests
 
 ```bash

@@ -44,6 +44,9 @@
             <select name="level" style="width:100%">{% for l, lab in [("intern", "Intern"), ("entry", "Entry level"), ("mid", "Mid level"), ("senior", "Senior")] %}<option value="{{ l }}" {% if p.level == l %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
           <div><label class="lbl">Years of experience</label><input type="number" step="0.5" min="0" name="years_experience" value="{{ p.years_experience or 0 }}" style="width:100%"></div>
         </div>
+        <div><label class="lbl">Only jobs posted in the last</label>
+          <input type="number" min="0" step="1" name="max_posted_days" value="{{ p.max_posted_days if p.max_posted_days is defined and p.max_posted_days is not none else 90 }}" style="width:90px"> days
+          <p class="muted small" style="margin:6px 0 0">Older jobs are skipped and taken off your list. Saved, tailored and applied jobs stay. 0 means no limit.</p></div>
       </div>
     </div>
   </section>

@@ -262,6 +262,34 @@ def expire_unseen(conn: sqlite3.Connection, sources: set[str], days: int = 14) -
     return cur.rowcount if cur else 0
 
 
+def tracked_ids(conn: sqlite3.Connection) -> set[str]:
+    """Jobs you've acted on (saved, applied, or tailored): history Scout never drops."""
+    rows = conn.execute("""SELECT id FROM jobs WHERE status IN ('saved', 'applied')
+                           UNION SELECT job_id FROM applications""").fetchall()
+    return {r[0] for r in rows}
+
+
+def retire_old(conn: sqlite3.Connection, days: int) -> int:
+    """Take jobs posted more than `days` ago off the list (active=0, nothing deleted).
+    A job with no posted date goes once Scout has known it that long. Saved,
+    applied and tailored jobs stay."""
+    from . import freshness
+    if not days:
+        return 0
+    keep = tracked_ids(conn)
+    now = freshness._now()
+    gone = 0
+    for r in conn.execute("SELECT id, posted_at, first_seen FROM jobs WHERE active=1").fetchall():
+        if r["id"] in keep:
+            continue
+        when = freshness.parse_posted(r["posted_at"]) or freshness.parse_posted(r["first_seen"])
+        if freshness.is_old(when, days, now):
+            conn.execute("UPDATE jobs SET active=0 WHERE id=?", (r["id"],))
+            gone += 1
+    conn.commit()
+    return gone
+
+
 def unscored(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM jobs WHERE active=1 AND score IS NULL").fetchall()
 

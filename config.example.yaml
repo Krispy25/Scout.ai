@@ -30,6 +30,10 @@ profile:
   # Your level: intern | entry | mid | senior
   level: entry
   years_experience: 1
+  # Only jobs posted in the last this many days, from every source (0 = no limit).
+  # A job with no posted date is kept until Scout has known it this long.
+  # Saved, tailored and applied jobs are never dropped.
+  max_posted_days: 90
 
 # Company job boards to watch. The name is the part of the board's URL:
 #   boards.greenhouse.io/<name>   jobs.lever.co/<name>   jobs.ashbyhq.com/<name>

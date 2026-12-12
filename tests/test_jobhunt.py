@@ -53,7 +53,7 @@ def test_greenhouse_parses_escaped_html():
 def test_lever_includes_lists_and_dates():
     jobs = fetch_lever(mock_client(), "globex")
     ds = next(j for j in jobs if j.source_id == "bbb-222")
-    assert ds.remote and ds.posted_at.startswith("2024-12-10")
+    assert ds.remote and ds.posted_at.startswith("2026-12-02")
     assert "scikit-learn" in ds.description and "Bonus points" in ds.description
     assert ds.apply_url.endswith("/apply")
 

@@ -148,6 +148,17 @@ Scout.ai, on 2026-12-10). Licensed PolyForm Noncommercial 1.0.0 since 2026-12-12
 - **Resume versions:** the user can add resumes with the + button; they live in
   `resumes/` (gitignored), one is active, each keeps its own parsed
   resume.json in `resumes/.parsed/`. Removing moves to `resumes/.removed/`.
+- **Only recent jobs** (2026-12-12, Kris asked): `profile.max_posted_days`,
+  default 90, 0 = no limit, in Settings. `freshness.py` parses every date shape
+  the sources give; `filters.keep` applies it, so every source (boards,
+  directory, keyless sites, career pages, Adzuna, USAJobs, JobSpy) goes through
+  it. A job with no date is kept at fetch and retired once `first_seen` passes
+  the limit. `db.retire_old` sets active=0 after each fetch (nothing deleted);
+  saved, applied and tailored jobs (`db.tracked_ids`) are never retired and
+  stay updated. Old jobs still on a board count as listed, not closed. Tighter
+  per-source windows (Adzuna max_days_old 7, JobSpy hours_old 72) stay.
+  directory.py MAX_AGE_DAYS is how often the directory file refreshes, not job
+  age. Tests pin the clock to 2026-12-10 in conftest.
 - **Website updates:** when a feature ships, update `docs/index.html` too. Only
   describe what's in the code. The "New in Scout" section (2026-12-12) lists
   hiring contacts, one-page resumes, faster Ask Scout and paging every job.
@@ -301,6 +312,7 @@ jobhunt/
   resume.py    load resume from .pdf / .tex / .md / .txt
   resume_struct.py  resume text -> resume.json sections/bullets (step 4)
   tailor.py    reorder + checked rewording for one job (step 4)
+  freshness.py posted-date parsing and the max_posted_days limit
   onepage.py   keeps a tailored resume within tailor.max_pages (cuts least
                relevant bullets, measured by PDF page count or an estimate)
   render.py    resume.json -> LaTeX -> PDF via Tectonic (step 4)

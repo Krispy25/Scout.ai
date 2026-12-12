@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from . import freshness
 from .models import Job
 
 
@@ -61,5 +62,15 @@ def location_ok(job: Job, profile: dict) -> bool:
     return any(_has_phrase(job.location, p) for p in places)
 
 
-def keep(job: Job, profile: dict) -> bool:
+def wanted(job: Job, profile: dict) -> bool:
+    """The title and place fit, whatever the job's age."""
     return title_ok(job, profile) and location_ok(job, profile)
+
+
+def fresh(job: Job, profile: dict) -> bool:
+    """Posted within profile.max_posted_days (default 90). No date: kept."""
+    return not freshness.too_old(job.posted_at, freshness.max_days(profile))
+
+
+def keep(job: Job, profile: dict) -> bool:
+    return wanted(job, profile) and fresh(job, profile)

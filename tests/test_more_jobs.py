@@ -53,7 +53,7 @@ def make_client(calls=None, directory_status=200):
         if host == "himalayas.app":
             return httpx.Response(200, json={"jobs": [
                 {"guid": "hm-1", "title": f"Data Analyst ({request.url.params.get('q')})", "companyName": "Quill",
-                 "locationRestrictions": ["United States"], "description": "<p>SQL</p>", "pubDate": 1765000000,
+                 "locationRestrictions": ["United States"], "description": "<p>SQL</p>", "pubDate": 1796000000,
                  "applicationLink": "https://himalayas.app/companies/quill/jobs/data-analyst"}]})
         if host == "www.themuse.com":
             page = int(request.url.params.get("page", 0))

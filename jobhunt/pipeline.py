@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from . import db, filters, learn, render, scoring, tailor
+from . import db, filters, freshness, learn, render, scoring, tailor
 from . import resume_struct as rs
 from .deep import deep_score
 from .llm import Ollama
@@ -35,21 +35,27 @@ def fetch(conn, cfg: dict, client=None) -> FetchReport:
     jobs, skipped = fetch_all(cfg["sources"], client=client, profile=cfg.get("profile"),
                               data_dir=data_dir, checked=checked)
     jobs += _directory_jobs(conn, cfg, client, data_dir)
+    profile = cfg["profile"]
+    tracked = db.tracked_ids(conn)   # saved, applied or tailored: kept up to date whatever their age
     kept: list[Job] = []
+    listed: set[str] = set()         # still on a board and still wanted, even if too old to keep
     seen: set[str] = set()
     for j in jobs:
         if j.id in seen:
             continue
         seen.add(j.id)
-        if filters.keep(j, cfg["profile"]):
-            kept.append(j)
+        if filters.wanted(j, profile):
+            listed.add(j.id)
+            if filters.fresh(j, profile) or j.id in tracked:
+                kept.append(j)
     kept = dedupe(kept)
     new = db.upsert_jobs(conn, kept)
     # a company board lists every open job, so a job missing from it has closed
     # (that includes a listed board that now has no jobs at all)
     boards = {(j.source, j.company) for j in jobs if j.source in LISTING_SOURCES} | checked
-    closed = db.mark_closed(conn, {j.id for j in kept}, boards)
+    closed = db.mark_closed(conn, listed, boards)
     closed += db.expire_unseen(conn, set(SEARCHERS))
+    db.retire_old(conn, freshness.max_days(profile))
     return FetchReport(len(jobs), len(kept), new, closed, skipped)
 
 

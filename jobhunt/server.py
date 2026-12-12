@@ -775,6 +775,11 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             prof["years_experience"] = float(form.get("years_experience") or 0)
         except ValueError:
             prof["years_experience"] = 0
+        if "max_posted_days" in form:
+            try:
+                prof["max_posted_days"] = max(0, int(float(form.get("max_posted_days") or 0)))
+            except ValueError:
+                prof["max_posted_days"] = 90
         src = raw.get("sources") or {}
         for s in ("greenhouse", "lever", "ashby"):
             src[s] = lines(f"src_{s}")
