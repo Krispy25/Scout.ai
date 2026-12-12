@@ -301,12 +301,34 @@
       const limit = setTimeout(() => ctrl.abort(), 170000);
       let m;
       try {
-        const r = await fetch('/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
+        // the answer arrives as lines of JSON: drafts while the model writes, then the checked answer
+        const r = await fetch('/assistant/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
           body: JSON.stringify({ message: text, history: past, job_id: jobId }) });
         if (r.status === 404) m = { role: 'assistant', content: RESTART, offline: true };
         else if (!r.ok) m = { role: 'assistant', content: `Scout hit an error (${r.status}). Check the window where Scout runs for details, then try again.`, offline: true };
         else {
-          const out = await r.json();
+          let out = null, buf = '';
+          const reader = r.body.getReader(), dec = new TextDecoder();
+          const take = (line) => {
+            if (!line.trim()) return;
+            let ev;
+            try { ev = JSON.parse(line); } catch (e) { return; }
+            if (ev.type === 'partial' && ev.text) {
+              clearTimeout(slow);
+              wait.classList.remove('thinking');
+              $('p', wait).textContent = ev.text;
+              log.scrollTop = log.scrollHeight;
+            } else if (ev.type === 'done') out = ev;
+          };
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (value) {
+              buf += dec.decode(value, { stream: true });
+              const lines = buf.split('\n'); buf = lines.pop();
+              lines.forEach(take);
+            }
+            if (done) { take(buf + dec.decode()); break; }
+          }
           m = out && out.reply
             ? { role: 'assistant', content: out.reply, actions: (out.actions || []).filter(Boolean), sources: out.sources || [], offline: out.offline, turn_id: out.turn_id || null }
             : { role: 'assistant', content: 'The local model sent back an empty answer. Try asking again.', offline: true };

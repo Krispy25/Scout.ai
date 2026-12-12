@@ -62,6 +62,27 @@ class Ollama:
         except json.JSONDecodeError as e:
             raise ValueError(f"model did not return JSON: {content[:200]!r}") from e
 
+    def chat_stream(self, model: str, messages: list[dict], temperature: float = 0.2):
+        """Like chat(), but yields the JSON text piece by piece as the model writes it."""
+        with self.client.stream(
+            "POST", f"{self.url}/api/chat",
+            json={"model": model, "stream": True, "format": "json", "keep_alive": "30m",
+                  "options": {"temperature": temperature, "num_ctx": 8192}, "messages": messages},
+            timeout=150,
+        ) as r:
+            r.raise_for_status()
+            for line in r.iter_lines():
+                if not line.strip():
+                    continue
+                part = json.loads(line)
+                if part.get("error"):
+                    raise ValueError(f"model error: {part['error']}")
+                piece = (part.get("message") or {}).get("content") or ""
+                if piece:
+                    yield piece
+                if part.get("done"):
+                    break
+
     def chat(self, model: str, messages: list[dict], temperature: float = 0.2) -> dict:
         """A multi-turn chat that must answer with a JSON object (the assistant)."""
         r = self.client.post(

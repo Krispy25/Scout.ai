@@ -78,8 +78,10 @@ NOT_FOUND = ("I couldn't find that in your resume, your jobs or Scout's help, so
              "Try naming the job or company, or open the posting and ask again.")
 CANT_CONFIRM = ("I found related information but couldn't confirm every detail against your resume or "
                 "the postings, so I won't guess. Open the sources below to check.")
-MAX_SOURCES = 12
-MAX_SOURCE_CHARS = 9000
+MAX_SOURCES = 8            # fewer, shorter sources: the local model reads the prompt faster
+MAX_SOURCE_CHARS = 5500
+HISTORY_TURNS = 4          # earlier messages sent with a question
+HISTORY_CHARS = 800
 
 CHANGES_DATA = {"save_job", "hide_job", "mark_applied", "tailor", "add_title", "remove_title", "sweep"}
 
@@ -228,14 +230,14 @@ def gather(conn, cfg: dict, resume_text: str, message: str, history: list[dict] 
             first = next((c for c in index.chunks if c.id == f"job:{job_id}:0"), None)
             if first is not None:
                 picked.append(first)
-    hits = index.search(query, k=8)
-    picked += [h.chunk for h in hits]
-    if resume_text.strip() and not any(c.kind == "resume" for c in picked):
+    hits = [h.chunk for h in index.search(query, k=8)]
+    if resume_text.strip() and not any(c.kind == "resume" for c in picked + hits):
         best = index.search(query, k=1, kinds={"resume"})
         mine = [c for c in index.chunks if c.kind == "resume"]
         # nothing matched ("do I know Kubernetes?"): the skills section is what can say no
         res = [h.chunk for h in best] or [c for c in mine if "skill" in c.text.split("\n")[1].lower()][:1] or mine[:1]
-        picked += res
+        picked += res   # before the other hits, so the shorter source list always keeps a resume part
+    picked += hits
     out, seen, size = [], set(), 0
     for c in picked:
         if c.id in seen:
@@ -326,40 +328,39 @@ def _source_view(c: rag.Chunk) -> dict:
     return v
 
 
-def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
-        history: list[dict] | None = None, job_id: str | None = None, record: bool = True) -> dict:
-    """One chat turn.
-
-    Returns {"reply", "actions": [button, ...], "sources": [{label, kind, url?}], "answered": bool,
-    "offline": bool, "check": str, "turn_id": int | None}. "answered" is False when Scout refused
-    rather than guess. turn_id lets you rate the answer (feedback.vote); record=False for replays.
-    """
+def _prepare(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
+             history: list[dict] | None, job_id: str | None):
+    """Sources and messages for one question, or an early answer (empty question, no model)."""
     message = (message or "").strip()[:2000]
     if not message:
         return {"reply": "Ask me anything about your jobs, your resume or Scout.", "actions": [], "sources": [],
-                "answered": False, "offline": False, "check": ""}
+                "answered": False, "offline": False, "check": ""}, None
     ready = readiness(ollama, model)
     if not ready["ready"]:
         q = " ".join(message.split())[:60]
         return {"reply": ready["why"] + " Meanwhile, I can search the board for you.",
                 "actions": [check_action({"type": "search", "q": q}, conn, cfg)], "sources": [],
-                "answered": False, "offline": True, "check": ""}
+                "answered": False, "offline": True, "check": ""}, None
     sources = gather(conn, cfg, resume_text, message, history, job_id, pick_embedder(ollama, conn, cfg))
     msgs = [{"role": "system", "content": SYSTEM + "\n\nSOURCES\n\n" + format_sources(sources)}]
-    for h in (history or [])[-8:]:
+    for h in (history or [])[-HISTORY_TURNS:]:
         role = "assistant" if h.get("role") == "assistant" else "user"
-        msgs.append({"role": role, "content": str(h.get("content", ""))[:2000]})
+        msgs.append({"role": role, "content": str(h.get("content", ""))[:HISTORY_CHARS]})
     msgs.append({"role": "user", "content": message})
-    started = time.time()
-    try:
-        out = ollama.chat(model, msgs, temperature=0.0)
-    except Exception as e:  # a bad or slow reply shouldn't break the page
-        log.warning("assistant failed: %s", e)
-        slow = "timed out" in str(e).lower() or type(e).__name__.endswith("Timeout")
-        return {"reply": ("The local model took too long to answer. The first question after starting can be slow "
-                          "while the model loads; try again in a moment." if slow else
-                          "Sorry, the local model didn't give a usable answer. Try asking again, or more simply."),
-                "actions": [], "sources": [], "answered": False, "offline": True, "check": ""}
+    return None, (message, sources, msgs)
+
+
+def _failed(e: Exception) -> dict:
+    log.warning("assistant failed: %s", e)
+    slow = "timed out" in str(e).lower() or type(e).__name__.endswith("Timeout")
+    return {"reply": ("The local model took too long to answer. The first question after starting can be slow "
+                      "while the model loads; try again in a moment." if slow else
+                      "Sorry, the local model didn't give a usable answer. Try asking again, or more simply."),
+            "actions": [], "sources": [], "answered": False, "offline": True, "check": ""}
+
+
+def _finish(out: dict, message: str, sources: list[rag.Chunk], conn, cfg: dict, job_id: str | None,
+            model: str, started: float, record: bool) -> dict:
     g = ground(out, sources, message, _board_names(conn))
     actions, seen = [], set()
     for a in (out.get("actions") or [])[:8]:
@@ -380,3 +381,100 @@ def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
         res["turn_id"] = feedback.log_turn(conn, cfg, message, job_id, res, [c.id for c in sources],
                                            [c.id for c in g["sources"]], model, time.time() - started)
     return res
+
+
+def ask(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
+        history: list[dict] | None = None, job_id: str | None = None, record: bool = True) -> dict:
+    """One chat turn.
+
+    Returns {"reply", "actions": [button, ...], "sources": [{label, kind, url?}], "answered": bool,
+    "offline": bool, "check": str, "turn_id": int | None}. "answered" is False when Scout refused
+    rather than guess. turn_id lets you rate the answer (feedback.vote); record=False for replays.
+    """
+    early, prep = _prepare(ollama, model, conn, cfg, resume_text, message, history, job_id)
+    if early is not None:
+        return early
+    message, sources, msgs = prep
+    started = time.time()
+    try:
+        out = ollama.chat(model, msgs, temperature=0.0)
+    except Exception as e:  # a bad or slow reply shouldn't break the page
+        return _failed(e)
+    return _finish(out, message, sources, conn, cfg, job_id, model, started, record)
+
+
+_ESC = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def partial_reply(buf: str) -> str:
+    """The "reply" text so far, from JSON the model is still writing. Source marks are left out."""
+    m = re.search(r'"reply"\s*:\s*"', buf)
+    if not m:
+        return ""
+    out, i = [], m.end()
+    while i < len(buf):
+        ch = buf[i]
+        if ch == '"':
+            break
+        if ch == "\\":
+            if i + 1 >= len(buf):
+                break
+            nxt = buf[i + 1]
+            if nxt == "u":
+                if i + 6 > len(buf):
+                    break
+                try:
+                    out.append(chr(int(buf[i + 2:i + 6], 16)))
+                except ValueError:
+                    pass
+                i += 6
+                continue
+            out.append(_ESC.get(nxt, nxt))
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    text = "".join(out)
+    text = _MARK.sub("", text)
+    text = re.sub(r"\s*\[S?\d*$", "", text)          # a mark still being written
+    return re.sub(r"\s+([.,;:!?])", r"\1", text)
+
+
+def ask_stream(ollama, model: str, conn, cfg: dict, resume_text: str, message: str,
+               history: list[dict] | None = None, job_id: str | None = None, record: bool = True):
+    """ask(), but yields {"type": "partial", "text"} while the model writes, then {"type": "done", ...answer}.
+
+    The partial text is the model's draft; the done event is the checked answer, which can differ.
+    """
+    early, prep = _prepare(ollama, model, conn, cfg, resume_text, message, history, job_id)
+    if early is not None:
+        yield {"type": "done", **early}
+        return
+    message, sources, msgs = prep
+    started = time.time()
+    if not hasattr(ollama, "chat_stream"):
+        try:
+            out = ollama.chat(model, msgs, temperature=0.0)
+        except Exception as e:
+            yield {"type": "done", **_failed(e)}
+            return
+        yield {"type": "done", **_finish(out, message, sources, conn, cfg, job_id, model, started, record)}
+        return
+    buf, shown = "", ""
+    try:
+        for piece in ollama.chat_stream(model, msgs, temperature=0.0):
+            buf += piece
+            text = partial_reply(buf)
+            if len(text) > len(shown) + 2 or (text and not shown):
+                shown = text
+                yield {"type": "partial", "text": text}
+        text = partial_reply(buf)
+        if text and text != shown:
+            yield {"type": "partial", "text": text}
+        out = json.loads(buf)
+        if not isinstance(out, dict):
+            raise ValueError("model did not return a JSON object")
+    except Exception as e:
+        yield {"type": "done", **_failed(e)}
+        return
+    yield {"type": "done", **_finish(out, message, sources, conn, cfg, job_id, model, started, record)}

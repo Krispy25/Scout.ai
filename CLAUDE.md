@@ -291,6 +291,11 @@ jobhunt/
   assistant.py "Ask Scout" chat: gathers numbered sources, asks the local model
                for a cited JSON answer, checks it (ground); suggested actions
                are validated here and only run when the user clicks and confirms
+               Speed (2026-12-12): up to 8 sources / 5,500 chars and the last 4
+               messages; /assistant/stream sends the reply as it's written
+               (ask_stream, partial_reply) and then the checked answer, which
+               can replace the draft; rag.build caches per database file and
+               embeds each question once. Model unchanged (qwen2.5:7b).
   rag.py       chunking (resume, postings, app facts), BM25 + optional Ollama
                embeddings (cached in chunk_vectors), reciprocal rank fusion
   evals.py     `jobhunt eval`: retrieval and answer checks over eval/golden.jsonl

@@ -263,6 +263,7 @@ class Index:
         self.bm25 = BM25([tok(c.text) for c in chunks])
         self.embedder = embedder
         self.vecs = None
+        self._qvecs: dict[str, list[float]] = {}   # one embedding per question, not one per search
         if embedder is not None and chunks:
             try:
                 self.vecs = embedder.docs(chunks)
@@ -285,7 +286,12 @@ class Index:
         mean: dict[int, float] = {}
         if self.embedder is not None and self.vecs is not None:
             try:
-                qv = self.embedder.query(query)
+                qv = self._qvecs.get(query)
+                if qv is None:
+                    qv = self.embedder.query(query)
+                    if len(self._qvecs) > 16:
+                        self._qvecs.clear()
+                    self._qvecs[query] = qv
                 mean = {i: _cos(qv, self.vecs[i]) for i in idx}
                 for r, i in enumerate(sorted(idx, key=lambda i: -mean[i])[: max(k * 4, 20)]):
                     fused[i] = fused.get(i, 0.0) + 1.0 / (RRF_K + r + 1)
@@ -314,7 +320,12 @@ def board_chunks(conn) -> list[Chunk]:
 def build(conn, resume_text: str, facts: str, embedder: Embedder | None = None) -> Index:
     """The index for this board + resume. Reused until a job, the resume or the model changes."""
     sig_row = conn.execute("SELECT COUNT(*), MAX(last_seen), SUM(LENGTH(description)) FROM jobs WHERE active=1").fetchone()
-    sig = (id(conn), tuple(sig_row), hashlib.sha1((resume_text or "").encode()).hexdigest(),
+    # the dashboard opens a new connection for every request, so key on the database file
+    try:
+        where = conn.execute("PRAGMA database_list").fetchone()[2] or f"memory:{id(conn)}"
+    except Exception:
+        where = f"conn:{id(conn)}"
+    sig = (where, tuple(sig_row), hashlib.sha1((resume_text or "").encode()).hexdigest(),
            hashlib.sha1(facts.encode()).hexdigest(), getattr(embedder, "model", None))
     hit = _CACHE.get("index")
     if hit is not None and hit[0] == sig:

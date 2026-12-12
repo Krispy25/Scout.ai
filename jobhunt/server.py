@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -615,6 +615,26 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         history = body.get("history") if isinstance(body.get("history"), list) else []
         return assistant.ask(Ollama(c["ollama_url"]), model, conn(), c, resume_text,
                              str(body.get("message") or ""), history, job_id)
+
+    @app.post("/assistant/stream")
+    async def assistant_stream(request: Request):
+        """The same turn as /assistant, sent as lines of JSON while the model writes (newest Ask Scout)."""
+        body = await request.json()
+        c = cfg()
+        model = (c.get("assistant") or {}).get("model") or (c.get("deep") or {}).get("model", "qwen2.5:7b")
+        try:
+            resume_text = load_resume(c["resume"])
+        except Exception:
+            resume_text = ""
+        job_id = str(body.get("job_id") or "") or None
+        history = body.get("history") if isinstance(body.get("history"), list) else []
+
+        def lines():
+            for ev in assistant.ask_stream(Ollama(c["ollama_url"]), model, conn(), c, resume_text,
+                                           str(body.get("message") or ""), history, job_id):
+                yield json.dumps(ev) + "\n"
+        return StreamingResponse(lines(), media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     @app.post("/assistant/feedback")
     async def assistant_feedback(request: Request):
