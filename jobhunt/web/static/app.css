@@ -389,3 +389,8 @@ details.adv[open] summary::after { content: "–"; }
 .contacts .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .draft input, .draft textarea { width: 100%; }
 .draft-row { padding: 8px 0; border-top: 1px solid var(--faint); }
+
+/* paging on long lists (All new, Saved, Applied) */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.pager .count-line { margin-top: 0; }
+.pager-links { display: flex; align-items: center; gap: 10px; }

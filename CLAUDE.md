@@ -408,8 +408,8 @@ in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
   - FastAPI app reusing `pipeline.py`; APScheduler runs fetch+score hourly
     inside the server (keeps going with the tab closed)
   - Dashboard (HTMX or React): first-run setup (upload resume, titles,
-    locations, level, auto-mode settings); top 100 newest matches sorted by
-    score with filters; job detail with score breakdown and deep score;
+    locations, level, auto-mode settings); every match sorted by score with
+    filters (lists like All new page 100 at a time, `db.search_count`); job detail with score breakdown and deep score;
     status: new / saved / applied / hidden
   - `start.bat` / `start.sh`: create venv, install, check Ollama, pull models
     sized to RAM, start server, open browser; optional start-on-boot

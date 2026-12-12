@@ -224,3 +224,29 @@ def test_logo_files_are_served(home):
     for f in ("favicon.svg", "favicon-32.png", "apple-touch-icon.png"):
         assert f in page and client.get(f"/static/{f}").status_code == 200
     assert page.count('class="lg-cloth"') >= 3  # header, Ask Scout button and chat head
+
+
+def test_long_lists_page_through_every_job(home):
+    cfg = make_config(home)
+    conn = db.connect(home / "jobs.db")
+    many = [Job("lever", "initech", str(n), f"Data Analyst {n}", "Remote", f"https://z/{n}", f"https://z/{n}",
+                "SQL", remote=True) for n in range(250)]
+    db.upsert_jobs(conn, many)
+    for n, j in enumerate(many):
+        db.save_score(conn, j.id, 50.0 - n / 10, {})
+    conn.commit()
+    app = client(cfg)
+    r = app.get("/?status=new")
+    assert "Showing 1–100 of 252" in r.text and "Page 1 of 3" in r.text and "Next 100" in r.text
+    assert r.text.count('href="/job/') >= 100
+    r = app.get("/?status=new&page=3")
+    assert "Showing 201–252 of 252" in r.text and "Previous 100" in r.text and "Next" not in r.text
+    assert "Data Analyst 249" in r.text                       # the lowest score is reachable
+    r = app.get("/?status=new&q=analyst&remote=true&page=2")
+    assert "Showing 101–200 of 251" in r.text and "q=analyst" in r.text and "page=3" in r.text
+    assert "Showing all 1" in app.get("/?status=new&q=chicago").text
+    # the board counts every new job, not just the first 2000 or 100
+    assert "All 252 new" in app.get("/").text
+    # pages never overlap or skip a job
+    ids = [r["id"] for p in range(3) for r in db.search(conn, status="new", limit=100, offset=p * 100)]
+    assert len(ids) == len(set(ids)) == db.search_count(conn, status="new") == 252

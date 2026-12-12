@@ -351,10 +351,9 @@ def search_words(text: str) -> list[str]:
     return [w.strip() for pair in parts for w in pair if w.strip()][:8]
 
 
-def search(conn: sqlite3.Connection, *, min_score: float = 0, status: str | None = None,
-           text: str = "", remote_only: bool = False, source: str | None = None,
-           sort: str = "score", limit: int = 100) -> list[sqlite3.Row]:
-    """Jobs for the dashboard list. status None = everything but hidden."""
+def _search_sql(min_score: float, status: str | None, text: str, remote_only: bool,
+                source: str | None, sort: str) -> tuple[str, str, list, list]:
+    """WHERE clause, ORDER BY clause and their arguments for the dashboard list."""
     where = ["j.active=1", "j.score IS NOT NULL", "COALESCE(j.deep_score, j.score) >= ?"]
     args: list = [min_score]
     if status:
@@ -372,16 +371,32 @@ def search(conn: sqlite3.Connection, *, min_score: float = 0, status: str | None
     order = {"score": "COALESCE(j.deep_score, j.score) DESC",
              "new": "j.first_seen DESC, COALESCE(j.deep_score, j.score) DESC",
              "posted": "j.posted_at DESC"}.get(sort, "COALESCE(j.deep_score, j.score) DESC")
+    order_args: list = []
     if words:  # jobs with the words in the title or company come first
         hits = " + ".join(["(j.title LIKE ? OR j.company LIKE ?)"] * len(words))
         order = f"({hits}) DESC, {order}"
-        args += [a for w in words for a in (f"%{w}%", f"%{w}%")]
+        order_args = [a for w in words for a in (f"%{w}%", f"%{w}%")]
+    return " AND ".join(where), order, args, order_args
+
+
+def search(conn: sqlite3.Connection, *, min_score: float = 0, status: str | None = None,
+           text: str = "", remote_only: bool = False, source: str | None = None,
+           sort: str = "score", limit: int = 100, offset: int = 0) -> list[sqlite3.Row]:
+    """Jobs for the dashboard list. status None = everything but hidden."""
+    where, order, args, order_args = _search_sql(min_score, status, text, remote_only, source, sort)
     return conn.execute(
         f"""SELECT j.*, a.folder AS tailored_folder, a.approved, a.state AS app_state
             FROM jobs j LEFT JOIN applications a ON a.job_id = j.id
-            WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?""",
-        (*args, limit),
+            WHERE {where} ORDER BY {order}, j.id LIMIT ? OFFSET ?""",
+        (*args, *order_args, limit, max(0, offset)),
     ).fetchall()
+
+
+def search_count(conn: sqlite3.Connection, *, min_score: float = 0, status: str | None = None,
+                 text: str = "", remote_only: bool = False, source: str | None = None) -> int:
+    """How many jobs search() would find with no limit."""
+    where, _, args, _ = _search_sql(min_score, status, text, remote_only, source, "score")
+    return conn.execute(f"SELECT COUNT(*) FROM jobs j WHERE {where}", args).fetchone()[0]
 
 
 def counts(conn: sqlite3.Connection) -> dict:

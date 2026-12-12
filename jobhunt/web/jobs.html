@@ -62,7 +62,18 @@
 <div class="grid-cards">
   {% for j in jobs %}{{ card(j, back) }}{% endfor %}
 </div>
-<p class="count-line">Showing {{ jobs|length }}{% if jobs|length == 100 %} (the top 100){% endif %}{% if f.q %} for “{{ f.q }}”{% endif %}</p>
+{% if pager %}
+<div class="pager">
+  <p class="count-line">{% if pager.pages > 1 %}Showing {{ pager.first }}–{{ pager.last }} of {{ pager.total }}{% else %}Showing all {{ pager.total }}{% endif %}{% if f.q %} for “{{ f.q }}”{% endif %}</p>
+  {% if pager.pages > 1 %}<div class="pager-links">
+    {% if pager.prev %}<a class="btn ghost sm" href="{{ pager.prev }}">← Previous 100</a>{% endif %}
+    <span class="muted small">Page {{ pager.page }} of {{ pager.pages }}</span>
+    {% if pager.next %}<a class="btn sm" href="{{ pager.next }}">Next {{ [100, pager.total - pager.last]|min }} →</a>{% endif %}
+  </div>{% endif %}
+</div>
+{% else %}
+<p class="count-line">Showing {{ jobs|length }}{% if f.q %} for “{{ f.q }}”{% endif %}</p>
+{% endif %}
 {% else %}
 <div class="panel empty">
   {% if not (f.q or f.min_score or f.remote or f.source or f.status) %}<div class="art-logo">{{ logo() }}</div>{% endif %}

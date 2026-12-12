@@ -138,13 +138,15 @@ class ScoutTools:
 
     @_locked
     def search_jobs(self, text: str = "", min_score: float = 0, status: str = "",
-                    remote_only: bool = False, sort: str = "score", limit: int = 20) -> list[dict]:
+                    remote_only: bool = False, sort: str = "score", limit: int = 20,
+                    offset: int = 0) -> list[dict]:
         if status and status not in STATUSES:
             raise ValueError(f"status must be empty or one of {', '.join(STATUSES)}")
         if sort not in ("score", "new", "posted"):
             raise ValueError("sort must be score, new or posted")
         rows = db.search(self.conn, min_score=float(min_score), status=status or None, text=text,
-                         remote_only=remote_only, sort=sort, limit=max(1, min(int(limit), 100)))
+                         remote_only=remote_only, sort=sort, limit=max(1, min(int(limit), 100)),
+                         offset=max(0, int(offset)))
         return [_summary(r) for r in rows]
 
     @_locked

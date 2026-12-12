@@ -69,12 +69,13 @@ def build_server(tools: ScoutTools):
 
     @server.tool()
     def search_jobs(text: str = "", min_score: float = 0, status: str = "", remote_only: bool = False,
-                    sort: str = "score", limit: int = 20) -> list[dict]:
+                    sort: str = "score", limit: int = 20, offset: int = 0) -> list[dict]:
         """The user's jobs, best first. text: every word must match the title, company, location
         or description. min_score: 0-100. status: '' (all but hidden), new, saved, applied or hidden.
-        sort: score, new (first seen) or posted. limit: 1-100. review_score is a careful review
+        sort: score, new (first seen) or posted. limit: 1-100; offset skips that many, to page past
+        the first 100. review_score is a careful review
         if one was saved; fast_score is Scout's quick match score."""
-        return tools.search_jobs(text, min_score, status, remote_only, sort, limit)
+        return tools.search_jobs(text, min_score, status, remote_only, sort, limit, offset)
 
     @server.tool()
     def get_job(job_id: str) -> dict:

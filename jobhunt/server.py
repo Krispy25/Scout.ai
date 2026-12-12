@@ -12,9 +12,9 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -192,15 +192,29 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, min_score: float = 0, status: str = "", q: str = "",
-             remote: bool = False, source: str = "", sort: str = "score"):
+             remote: bool = False, source: str = "", sort: str = "score", page_no: int = Query(1, alias="page")):
         if not configured():
             return RedirectResponse("/setup", status_code=303)
         cn = conn()
-        rows = db.search(cn, min_score=min_score, status=status or None, text=q,
-                         remote_only=remote, source=source or None, sort=sort,
-                         limit=100 if status else 2000)
+        filters = dict(min_score=min_score, status=status or None, text=q, remote_only=remote, source=source or None)
+        total = db.search_count(cn, **filters)
+        pages = max(1, -(-total // PER_PAGE))
+        page_no = max(1, min(page_no, pages))
+        if status:   # one list, a page of PER_PAGE at a time, so every job can be reached
+            rows = db.search(cn, **filters, sort=sort, limit=PER_PAGE, offset=(page_no - 1) * PER_PAGE)
+        else:        # the board: every job, split into columns
+            rows = db.search(cn, **filters, sort=sort, limit=max(total, 1))
         jobs = [{**dict(r), "details": json.loads(r["score_details"] or "{}")} for r in rows]
         board = None if status else _board(jobs)
+        pager = None
+        if status:
+            keep = {k: v for k, v in request.query_params.items() if k != "page"}
+            link = lambda n: "/?" + urlencode({**keep, "page": n})  # noqa: E731
+            first = (page_no - 1) * PER_PAGE + 1 if total else 0
+            pager = {"page": page_no, "pages": pages, "total": total, "first": first,
+                     "last": first + len(jobs) - 1 if jobs else 0,
+                     "prev": link(page_no - 1) if page_no > 1 else None,
+                     "next": link(page_no + 1) if page_no < pages else None}
         msg = {"running": "Started a run. The list updates when it finishes; reload in a minute.",
                "saved": "Saved. Finding and scoring jobs now; reload in a minute."}
         msg = msg.get(request.query_params.get("msg", ""), request.query_params.get("msg", ""))
@@ -216,7 +230,7 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         offer = wanted if (titles and len(wanted) >= 3 and not status and len(wanted.split()) <= 4
                            and not set(wanted.lower().split()) & title_words) else ""
         return page(request, "jobs.html", titles=titles, offer_title=offer, jobs=jobs, board=board, counts=db.counts(cn), message=msg, strong=strong, digest=digest,
-                    heading=heading, nav={"saved": "saved", "applied": "applied"}.get(status, "jobs"),
+                    heading=heading, pager=pager, nav={"saved": "saved", "applied": "applied"}.get(status, "jobs"),
                     f={"min_score": min_score, "status": status, "q": q, "remote": remote,
                        "source": source, "sort": sort})
 
@@ -830,6 +844,9 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
 
 
 BOARD_CARDS = 24  # cards shown per column; the column header links to the rest
+
+
+PER_PAGE = 100   # jobs per page on a list like All new
 
 
 def _board(jobs: list[dict]) -> list[dict]:
