@@ -148,6 +148,9 @@ Scout.ai, on 2026-12-10). Licensed PolyForm Noncommercial 1.0.0 since 2026-12-12
 - **Resume versions:** the user can add resumes with the + button; they live in
   `resumes/` (gitignored), one is active, each keeps its own parsed
   resume.json in `resumes/.parsed/`. Removing moves to `resumes/.removed/`.
+- **Website updates:** when a feature ships, update `docs/index.html` too. Only
+  describe what's in the code. The "New in Scout" section (2026-12-12) lists
+  hiring contacts, one-page resumes, faster Ask Scout and paging every job.
 - **"Strong leads"** on the board = jobs on file scoring 80+, not today's new
   ones.
 - **Website** (2026-12-10): a one-page
@@ -487,7 +490,7 @@ in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
       works; the job panel says whether the key or the switch is missing.
   - Not verified: a real Hunter key and response, `/v2/account` (parsed
     loosely), a real draft from qwen2.5. No Ask Scout action for contacts yet.
-- [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit
+- [ ] Step 7: polish + launch: website in docs/ (live), license (PolyForm Noncommercial since 2026-12-12), README with demo GIF, Show HN, Reddit
       (r/cscareerquestions, r/jobs), LinkedIn
 - [x] Optional Claude connection (MCP server, `brain: claude`, `claude-setup`)
   - Applying from Claude: start/answer/submit/close, tested on the sample
