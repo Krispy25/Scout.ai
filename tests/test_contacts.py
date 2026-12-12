@@ -361,3 +361,36 @@ def test_claude_tools_find_and_draft_but_never_see_the_key(home):
     with pytest.raises(ValueError, match="can't be changed"):
         t.update_settings({"contacts.hunter.api_key": "x"})
     assert t.update_settings({"contacts.per_lookup": 2})["saved"] == {"contacts.per_lookup": 2}
+
+
+def test_test_key_saves_all_of_step_9_and_panel_says_what_is_missing(home, monkeypatch):
+    cfg = make_home(home, enabled=False, key=None)
+    fake = FakeHunter()
+    monkeypatch.setattr(contacts, "client_for", lambda c, client=None: fake.client())
+    app = TestClient(create_app(cfg, schedule=False))
+    jid = "greenhouse:northwind-labs:7"
+    assert "It's off until you add the key" in app.get(f"/job/{jid}").text
+    # first key that works turns it on, even if the switch wasn't ticked
+    r = app.post("/contacts/test", data={"contacts_shown": "1", "hunter_key": KEY, "contacts_per_lookup": "4"},
+                 follow_redirects=True)
+    assert "People to reach is now on" in r.text and KEY not in r.text
+    raw = config_mod.load_raw(cfg)["contacts"]
+    assert raw["enabled"] is True and raw["per_lookup"] == 4 and raw["hunter"]["api_key"] == KEY
+    assert "Find recruiters and hr" in app.get(f"/job/{jid}").text
+    # turning the switch off and pressing Test key keeps it off
+    app.post("/contacts/test", data={"contacts_shown": "1"}, follow_redirects=True)
+    assert config_mod.load_raw(cfg)["contacts"]["enabled"] is False
+    assert "Your Hunter key is saved, but People to reach is switched off" in app.get(f"/job/{jid}").text
+    # switch ticked with Test key is saved too
+    app.post("/contacts/test", data={"contacts_shown": "1", "contacts_enabled": "on"}, follow_redirects=True)
+    assert config_mod.load_raw(cfg)["contacts"]["enabled"] is True
+
+
+def test_test_key_with_a_bad_key_does_not_turn_it_on(home, monkeypatch):
+    cfg = make_home(home, enabled=False, key=None)
+    monkeypatch.setattr(contacts, "client_for", lambda c, client=None: FakeHunter(status=401).client())
+    app = TestClient(create_app(cfg, schedule=False))
+    r = app.post("/contacts/test", data={"contacts_shown": "1", "hunter_key": "wrong"}, follow_redirects=True)
+    assert "accept the key" in r.text
+    assert config_mod.load_raw(cfg)["contacts"]["enabled"] is False
+    assert "Your Hunter key is saved, but" in app.get("/job/greenhouse:northwind-labs:7").text

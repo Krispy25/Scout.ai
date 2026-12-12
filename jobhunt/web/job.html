@@ -132,7 +132,13 @@
         {% if P.enabled and P.has_key %}<span class="muted small">{{ P.left|round(1)|replace(".0", "") }} of {{ P.budget|round|int }} Hunter credits left this month</span>{% endif %}
       </div>
       {% if not P.enabled or not P.has_key %}
-        <p style="margin:0;color:var(--fg-2)">Scout can list recruiters, HR and hiring managers at {{ P.company }} with their emails, using your own free Hunter.io key. It's off until you turn it on in <a href="/setup#contacts">Settings, step 9</a>.</p>
+        {% if P.has_key %}
+        <p style="margin:0;color:var(--fg-2)">Your Hunter key is saved, but People to reach is switched off. In <a href="/setup#contacts">Settings, step 9</a>, tick <b>Show People to reach on each job</b> and press <b>Save</b>.</p>
+        {% elif P.enabled %}
+        <p style="margin:0;color:var(--fg-2)">People to reach is on, but there's no Hunter key yet. Paste your free key in <a href="/setup#contacts">Settings, step 9</a> and press <b>Test key</b>.</p>
+        {% else %}
+        <p style="margin:0;color:var(--fg-2)">Scout can list recruiters, HR and hiring managers at {{ P.company }} with their emails, using your own free Hunter.io key. It's off until you add the key in <a href="/setup#contacts">Settings, step 9</a>.</p>
+        {% endif %}
       {% else %}
         <div class="people-find">
           {% for w, label in P.who_names.items() %}

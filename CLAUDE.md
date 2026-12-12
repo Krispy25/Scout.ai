@@ -464,6 +464,8 @@ in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
       Settings step 9 (switch, key, Test key, people per search). CLI
       `contacts`, `outreach`. MCP `find_contacts`, `draft_outreach`.
       Tests: `tests/test_contacts.py` (fake Hunter).
+      Test key saves all of step 9 and turns the switch on when the first key
+      works; the job panel says whether the key or the switch is missing.
   - Not verified: a real Hunter key and response, `/v2/account` (parsed
     loosely), a real draft from qwen2.5. No Ask Scout action for contacts yet.
 - [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit

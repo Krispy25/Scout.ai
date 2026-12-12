@@ -435,18 +435,32 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
 
     @app.post("/contacts/test")
     async def contacts_test(request: Request):
-        key = str((await request.form()).get("hunter_key", "")).strip()
+        """Test key saves all of step 9 (switch, people per search, key), not just the key."""
+        form = await request.form()
+        key = str(form.get("hunter_key", "")).strip()
+        raw = config_mod.load_raw(config_path)
+        ct = raw.get("contacts") if isinstance(raw.get("contacts"), dict) else {}
+        hk = ct.get("hunter") if isinstance(ct.get("hunter"), dict) else {}
+        had_key = bool(contacts.settings(raw)["key"])
+        if "contacts_shown" in form:
+            ct["enabled"] = "contacts_enabled" in form
+            try:
+                ct["per_lookup"] = max(1, min(10, int(form.get("contacts_per_lookup") or 5)))
+            except ValueError:
+                pass
         if key:   # pasted and pressed Test without saving first
-            raw = config_mod.load_raw(config_path)
-            raw.setdefault("contacts", {}).setdefault("hunter", {})
-            if not isinstance(raw["contacts"]["hunter"], dict):
-                raw["contacts"]["hunter"] = {}
-            raw["contacts"]["hunter"]["api_key"] = key
-            config_mod.save(config_path, raw)
+            hk["api_key"] = key
+        ct["hunter"] = hk
+        raw["contacts"] = ct
+        config_mod.save(config_path, raw)
         try:
             acct = contacts.client_for(cfg()).account()
             msg = ("Hunter key works." + (f" {acct['left']:g} of {acct['available']:g} credits left this month."
                                           if acct.get("left") is not None else ""))
+            if key and not had_key and not ct.get("enabled"):   # first working key: turn People to reach on
+                ct["enabled"] = True
+                config_mod.save(config_path, raw)
+                msg += " People to reach is now on for every job."
         except contacts.ContactsError as e:
             msg = f"Hunter: {e}"
         return RedirectResponse("/setup?msg=" + quote(msg) + "#contacts", status_code=303)
