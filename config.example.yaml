@@ -186,6 +186,29 @@ applicant:
   eeo:
     default: decline   # pick "I don't wish to answer" on gender/race/veteran/disability questions
 
+# Apply for me (Settings, step 6). Off unless you turn it on.
+#   off  = you apply yourself from the dashboard
+#   ask  = Scout tailors, writes a cover letter, fills the form, then asks you
+#          (Telegram and the To do page) and submits only after you press Apply
+#   auto = sends by itself only when every rule passes (see jobhunt/auto.py),
+#          otherwise asks you first
+auto:
+  mode: "off"
+  min_score: 85      # only jobs at or above this score
+  daily_cap: 10      # most applications sent (auto) or requests (ask) per day
+  ask_hours: 48      # no answer by then: the job moves to To do
+
+cover_letter:
+  enabled: true      # written only from what's on your resume, like the tailored resume
+  # model: qwen2.5:7b
+
+# Approve from your phone (Settings, step 8). Free. Each person makes their own bot:
+# Telegram > @BotFather > /newbot, paste the token here, then press "Link my phone"
+# in Settings (or: python -m jobhunt telegram pair). Never commit this file.
+telegram:
+  bot_token:
+  chat_id:           # filled in when you link your phone
+
 apply:
   browser: chrome      # uses your installed Chrome; falls back to Playwright's Chromium
   # profile_dir: ~/.jobhunt/browser   # where the browser keeps cookies between applications

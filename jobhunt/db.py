@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS applications (
     folder        TEXT,              -- where the tailored files are
     tailored_at   TEXT,
     approved      INTEGER DEFAULT 0, -- you reviewed the tailored resume
-    state         TEXT DEFAULT 'tailored',  -- tailored | queued | filled | submitted | failed
+    state         TEXT DEFAULT 'tailored',  -- tailored | queued | asked | filled | submitted | skipped | failed
     note          TEXT,
     applied_at    TEXT
 );
@@ -77,6 +77,31 @@ CREATE TABLE IF NOT EXISTS ask_turns (
     voted_at      TEXT
 );
 
+-- "ask me first": a filled form waiting for your Apply or Skip (approvals.py)
+CREATE TABLE IF NOT EXISTS approvals (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id        TEXT NOT NULL,
+    nonce         TEXT NOT NULL,     -- goes in the phone buttons, so an old or made-up tap does nothing
+    created_at    TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    state         TEXT NOT NULL,     -- pending | applying | sent | skipped | expired | changed | failed
+    packet        TEXT NOT NULL,     -- JSON: every field as filled, where each value came from
+    fingerprint   TEXT NOT NULL,     -- the form + answers you approved; checked again before Submit
+    message_id    TEXT,              -- the phone message, so it can be updated
+    reply         TEXT,              -- apply | skip
+    replied_at    TEXT,
+    via           TEXT,              -- telegram | dashboard | claude
+    note          TEXT,
+    done_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_approvals_state ON approvals(state, created_at);
+
+-- small settings Scout keeps for itself (Telegram update offset, pairing code)
+CREATE TABLE IF NOT EXISTS kv (
+    key           TEXT PRIMARY KEY,
+    value         TEXT
+);
+
 -- eval results and scorer checks over time
 CREATE TABLE IF NOT EXISTS metrics (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,7 +118,10 @@ def _now() -> str:
 
 
 # columns added after the first release; older jobs.db files get them on connect
-MIGRATIONS = {"jobs": {"extra": "TEXT"}}
+MIGRATIONS = {"jobs": {"extra": "TEXT"},
+              "applications": {"how": "TEXT",            # auto | phone | dashboard | you | claude
+                               "confirmation": "TEXT",   # the site's thank-you line after Submit
+                               "screenshot": "TEXT"}}    # picture of the page after Submit
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -309,14 +337,35 @@ def set_approved(conn: sqlite3.Connection, job_id: str, approved: bool = True) -
     conn.commit()
 
 
-def set_application_state(conn: sqlite3.Connection, job_id: str, state: str, note: str | None = None) -> None:
-    """Create the row if needed (you can apply without tailoring)."""
+def set_application_state(conn: sqlite3.Connection, job_id: str, state: str, note: str | None = None,
+                          how: str | None = None, confirmation: str | None = None,
+                          screenshot: str | None = None) -> None:
+    """Create the row if needed (you can apply without tailoring).
+    how: who sent it (auto, phone, dashboard, you, claude), kept with the confirmation."""
     applied = _now() if state == "submitted" else None
     conn.execute(
-        """INSERT INTO applications (job_id, state, note, applied_at) VALUES (?, ?, ?, ?)
+        """INSERT INTO applications (job_id, state, note, applied_at, how, confirmation, screenshot)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(job_id) DO UPDATE SET state=excluded.state,
                note=COALESCE(excluded.note, applications.note),
-               applied_at=COALESCE(excluded.applied_at, applications.applied_at)""",
-        (job_id, state, note, applied),
+               applied_at=COALESCE(excluded.applied_at, applications.applied_at),
+               how=COALESCE(excluded.how, applications.how),
+               confirmation=COALESCE(excluded.confirmation, applications.confirmation),
+               screenshot=COALESCE(excluded.screenshot, applications.screenshot)""",
+        (job_id, state, note, applied, how, confirmation, screenshot),
     )
+    conn.commit()
+
+
+def kv_get(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
+    row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def kv_set(conn: sqlite3.Connection, key: str, value: str | None) -> None:
+    if value is None:
+        conn.execute("DELETE FROM kv WHERE key=?", (key,))
+    else:
+        conn.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     (key, value))
     conn.commit()

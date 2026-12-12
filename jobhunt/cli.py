@@ -10,7 +10,10 @@
   resume             turn your resume into resume.json (edit it if anything is off)
   tailor <id>        tailor your resume for one job: resume.tex/.pdf + changes.md
   apply <id>         open the application in a browser and fill it (you press Submit)
-  auto               run auto mode once (only if it's turned on in config)
+  auto               run "Apply for me" once (only if it's turned on: auto.mode ask or auto)
+  approvals          jobs filled and waiting for your yes; --apply ID or --skip ID answers one
+  log                every application sent, how (you, your yes, auto-apply) and the site's confirmation
+  telegram pair|test|unlink   link your phone to approve from Telegram (see telegram.py)
   summary            what happened in the last 24 hours, and what's waiting on you
   serve              open the dashboard at http://localhost:8765 (keeps fetching hourly)
   eval [--model M]   measure Ask Scout on the test set in eval/ (retrieval, accuracy, made-up answers)
@@ -200,6 +203,76 @@ def _eval(args) -> int:
     return 0
 
 
+def _approvals(args, cfg, conn, ollama) -> int:
+    from . import approvals
+    approvals.expire(conn)
+    if args.apply is not None:
+        print("Sending (this opens a hidden browser)…")
+        out = approvals.apply(conn, cfg, args.apply, via="cli", ollama=ollama)
+        print(out["message"])
+        return 0 if out["state"] == "sent" else 1
+    if args.skip is not None:
+        print(approvals.skip(conn, args.skip, via="cli")["message"])
+        return 0
+    rows = approvals.pending(conn)
+    if not rows:
+        print("Nothing waiting for your yes.")
+    for r in rows:
+        s = approvals.summary_lines(conn, r)
+        score = f"{s['score']:.0f}" if s["score"] is not None else "-"
+        print(f"[{r['id']}] {s['title']} at {s['company']}  score {score}  open until {r['expires_at'][:16]} UTC")
+        for x in s["filled"]:
+            print(f"    ok     {x}")
+        for x in s["check"]:
+            print(f"    check  {x}")
+    if rows:
+        print("\nAnswer with: python -m jobhunt approvals --apply ID   or   --skip ID")
+    return 0
+
+
+def _telegram(args, cfg, conn) -> int:
+    from . import telegram
+    if args.action == "test":
+        ok = telegram.say(cfg, "Scout is linked. Jobs to approve will show up here.")
+        print("Sent a test message." if ok else "Couldn't send. Add telegram.bot_token and run: python -m jobhunt telegram pair")
+        return 0 if ok else 1
+    raw = config.load_raw(args.config)
+    tg = raw.setdefault("telegram", {})
+    if args.action == "unlink":
+        tg["chat_id"] = None
+        config.save(args.config, raw)
+        print("Unlinked. Scout won't message your phone.")
+        return 0
+    try:
+        out = telegram.start_pairing(conn, cfg)
+    except telegram.TelegramError as e:
+        print(f"Telegram: {e}. Put your BotFather token in config.yaml under telegram.bot_token.")
+        return 1
+    print(f"Open this on your phone and press Start (works for {out['minutes']} minutes):\n  {out['link']}")
+    tg_client = telegram.client_for(cfg)
+
+    def save_chat(chat_id):
+        tg["chat_id"] = str(chat_id)
+        config.save(args.config, raw)
+
+    end = time.time() + out["minutes"] * 60
+    offset = None
+    while time.time() < end:
+        try:
+            ups = tg_client.updates(offset)
+        except telegram.TelegramError as e:
+            print(f"Telegram: {e}. If the dashboard is running, it finishes the link for you.")
+            return 1
+        for u in ups:
+            offset = u["update_id"] + 1
+            if telegram.handle(conn, cfg, u, tg_client, save_chat=save_chat,
+                               run_apply=lambda *a: None) == "linked":
+                print("Linked. Scout will send you jobs to approve on Telegram.")
+                return 0
+    print("The link expired. Run it again when you're ready.")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jobhunt", description="Free local job-hunt assistant")
     ap.add_argument("-c", "--config", default="config.yaml")
@@ -220,6 +293,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-pdf", action="store_true"); p.add_argument("--no-reword", action="store_true")
     p = sub.add_parser("apply"); p.add_argument("id")
     sub.add_parser("auto"); sub.add_parser("summary")
+    p = sub.add_parser("approvals", help="jobs filled and waiting for your yes")
+    p.add_argument("--apply", type=int, metavar="ID", help="send this one (your yes)")
+    p.add_argument("--skip", type=int, metavar="ID", help="don't apply, and hide the job")
+    p = sub.add_parser("log", help="applications sent"); p.add_argument("-n", type=int, default=50)
+    p = sub.add_parser("telegram", help="approve from your phone"); p.add_argument("action", choices=["pair", "test", "unlink"])
     sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
     p = sub.add_parser("eval", help="measure Ask Scout's accuracy on the test set in eval/")
     p.add_argument("--model", help="also ask this local model every question, e.g. qwen2.5:7b")
@@ -359,13 +437,29 @@ def main(argv: list[str] | None = None) -> int:
         from . import auto
         rep = auto.run(conn, cfg, ollama=ollama)
         if rep.skipped_reason:
-            print(f"Auto mode didn't run: {rep.skipped_reason}.")
-        print(f"Sent {len(rep.sent)}, queued {len(rep.queued)} for you.")
+            print(f"Apply for me didn't run: {rep.skipped_reason}.")
+        print(f"Sent {len(rep.sent)}, asked you about {len(rep.asked)} (see: approvals), "
+              f"{len(rep.queued)} on To do.")
         for jid, why in rep.queued:
             print(f"  - {jid}: {why}")
     elif args.cmd == "summary":
         from . import auto
         print(auto.summary_text(auto.summary(conn)))
+    elif args.cmd == "approvals":
+        return _approvals(args, cfg, conn, ollama)
+    elif args.cmd == "log":
+        from . import auto
+        rows = auto.log_rows(conn, args.n)
+        if not rows:
+            print("Nothing sent yet.")
+        for r in rows:
+            how = {"auto": "auto-apply", "phone": "your yes (phone)", "dashboard": "your yes",
+                   "you": "you"}.get(r["how"] or "", r["how"] or "you")
+            print(f"{(r['applied_at'] or '')[:16]}  {_short(r['title'], 40):<40} {_short(r['company'], 16):<16} {how}")
+            if r["confirmation"]:
+                print(f"    site said: {_short(r['confirmation'], 100)}")
+    elif args.cmd == "telegram":
+        return _telegram(args, cfg, conn)
     elif args.cmd == "run":
         do_deep = not args.no_deep and (cfg.get("deep") or {}).get("enabled", True)
         while True:

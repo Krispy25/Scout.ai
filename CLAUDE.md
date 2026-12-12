@@ -224,6 +224,31 @@ Scout.ai, on 2026-12-10), MIT licensed.
   demographic or legal-certification questions; no CAPTCHA; not applied before.
   Everything else goes to a review queue. Daily cap (e.g. 10/day). Morning
   summary of what was sent and what's waiting.
+- **Apply for me has three modes** (2026-12-12, the maintainer approved the plan in
+  `docs/plans/apply-agent.md`): `auto.mode: off | ask | auto`, **off by default**.
+  `ask` ("Ask me first") tailors, writes a cover letter, fills headless, saves an
+  approval and submits only after the user's Apply (To do page, Telegram, CLI,
+  or MCP with `user_confirmed`). `auto` keeps the rules above and falls back to
+  asking when only "sure of every field"/sensitive questions fail. Old configs
+  with `auto.enabled: true` read as `auto`. Logins, CAPTCHAs, legal/certify
+  boxes and unfilled required fields always go to To do (`approvals.hard_stop`),
+  in every mode; never worked around.
+- **Approving from the phone is Telegram** (2026-12-12): free, inline Apply/Skip
+  buttons, long polling (no open port, no Scout server). Each user makes their
+  own bot in @BotFather and links it once (Settings step 8 / `jobhunt telegram
+  pair`); only the linked chat counts. The bot token lives only in the user's
+  gitignored `config.yaml`, is never shown on a page, never logged (httpx logs
+  silenced, errors redacted) and is not editable through MCP. SMS (paid),
+  Gmail app passwords (Google discourages them) and ntfy (public topics) were
+  ruled out. Telegram is optional; the To do page always shows requests.
+- **An approval covers exactly what the user saw**: Apply re-opens the form,
+  refuses if the form's questions changed (fingerprint), and puts back the
+  exact approved answers (`set_answers(remember=False)`, so one-job drafts never
+  land in answers.json). Messages show where personal and salary/visa/demographic
+  answers came from, never the values.
+- **Cover letters follow the tailoring rules**: written only from the resume,
+  every sentence checked (no skill or number that isn't on the resume), plain
+  template letter as fallback (`cover.py`, `cover_letter.enabled`, on by default).
 - **Never get around a CAPTCHA**; stop and queue for the user.
 - **Tailoring never invents experience.** It rewords and reorders what's on
   the resume and flags missing skills instead of adding them.
@@ -368,6 +393,21 @@ Test: `python -m pytest -q`.
       CLI `jobhunt auto`, `jobhunt summary`.
   - Submission success = confirmation text or the form disappearing; not
     verified on live boards.
+- [x] Step 6b: Apply for me, "Ask me first" and approving from the phone
+      (2026-12-12; plan in `docs/plans/apply-agent.md`). `approvals.py` (modes,
+      hard stops, approval packets with nonce + expiry + question fingerprint,
+      apply/skip, summaries, Apply rate by score band), `telegram.py` (bot client,
+      pairing, request message, poller thread inside the server, one browser at
+      a time via `browser_lock`), `cover.py` (checked cover letters, written with
+      each tailored resume), `auto.run` handles all three modes. DB: `approvals`
+      and `kv` tables; `applications.how/confirmation/screenshot`. To do page
+      "Ready for your yes"; Settings step 6 (mode radio, ask hours, cover letter
+      switch) and step 8 (Telegram). CLI `approvals`, `log`, `telegram`. MCP
+      `list_approvals`, `answer_approval`, `application_log`.
+      Tests: `tests/test_approvals.py` (fake session, fake Telegram).
+  - Not verified: a real Telegram bot on a phone; the second-visit refill and
+    Submit on live Greenhouse/Lever/Ashby forms; a real cover letter from
+    qwen2.5. Try "Ask me first" with one job first.
 - [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit
       (r/cscareerquestions, r/jobs), LinkedIn
 - [x] Optional Claude connection (MCP server, `brain: claude`, `claude-setup`)
@@ -403,6 +443,11 @@ Test: `python -m pytest -q`.
   directory file moves, set `sources.directory.url`.
 - USAJobs "Pay:" and "Closes:" lines come from the API docs' field names
   (PositionRemuneration, ApplicationCloseDate); not yet seen on a live response.
+- Apply for me (2026-12-12): the maintainer needs to make their own Telegram bot
+  (@BotFather), paste the token in Settings step 8 and link the phone, then
+  try "Ask me first" on one real job. Watch whether the second visit to a live
+  form ever trips the "form changed" check by mistake (fingerprint uses
+  label, type, required and options).
 - Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.
 
 ## Working rules for this repo

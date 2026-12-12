@@ -90,14 +90,40 @@ On any job page, **Fill application** opens the form in a browser window
 Fields that need you are outlined with a note. Salary, visa/sponsorship,
 demographic and legal questions are flagged; demographic questions get "I
 don't wish to answer" by default, and legal statements are always left to you.
-**Scout never presses Submit** unless you turn on auto mode.
+**Scout never presses Submit** unless you say yes or turn on auto-apply.
 
-**Auto mode** (off by default, Settings) sends an application on its own only
-when the score clears your bar, the form is Greenhouse/Lever/Ashby, you
-haven't applied before, every field is certain, there are no sensitive
-questions, there's no CAPTCHA, and the daily cap isn't reached. Everything
-else lands in **To do** with the reason. The dashboard shows what was sent and
-what's waiting each morning (`python -m jobhunt summary` in a terminal).
+### Apply for me (off by default)
+
+Settings, step 6, has three choices:
+
+- **Off:** you apply yourself from the dashboard.
+- **Ask me first:** for new matches at or above your score, Scout tailors your
+  resume, writes a cover letter (only from what's on your resume) and fills
+  the form in a hidden browser. Then it asks you on the **To do** page, and on
+  your phone if you link Telegram. It submits only after you press **Apply**.
+  If the site changed the form since, it doesn't send.
+- **Auto-apply:** sends by itself only when the score clears your bar, the
+  form is Greenhouse/Lever/Ashby, you haven't applied before, every field is
+  certain, there are no salary, visa or demographic questions, there's no
+  CAPTCHA, and the daily cap isn't reached. Otherwise it asks you first.
+
+In every mode, logins, CAPTCHAs, boxes that ask you to certify or agree to
+something, and required fields Scout can't answer go to **To do** with the
+reason. Scout never tries to get around a CAPTCHA. Every application is logged
+with how it was sent and the site's confirmation (`python -m jobhunt log`).
+The full design is in [docs/plans/apply-agent.md](docs/plans/apply-agent.md).
+
+### Approve from your phone (optional, free)
+
+Scout can send each request to Telegram with **Apply** and **Skip** buttons.
+Everyone uses their own bot, so messages only go to you:
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and copy the token.
+2. Paste it in Settings, step 8. It's saved only in your `config.yaml`.
+3. Press **Link my phone**, open the link on your phone and press **Start**.
+
+It works while Scout is running on your computer; nothing is opened to the
+internet. Without Telegram, requests still show on the To do page.
 
 ## Commands
 
@@ -112,7 +138,10 @@ what's waiting each morning (`python -m jobhunt summary` in a terminal).
 | `python -m jobhunt resume` | Turn your resume into `resume.json` (check it once) |
 | `python -m jobhunt tailor <id> [--no-reword] [--no-pdf]` | Tailored resume for one job, in `applications/<company>-<title>/` |
 | `python -m jobhunt apply <id>` | Open and fill the application; you press Submit |
-| `python -m jobhunt auto` | Run auto mode once (only if it's on) |
+| `python -m jobhunt auto` | Run "Apply for me" once (only if it's on) |
+| `python -m jobhunt approvals [--apply ID \| --skip ID]` | Filled forms waiting for your yes, and answering one |
+| `python -m jobhunt log` | Applications sent, how, and the site's confirmation |
+| `python -m jobhunt telegram pair\|test\|unlink` | Link your phone to approve from Telegram |
 | `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
 | `python -m jobhunt serve` | The dashboard |
 | `python -m jobhunt claude-setup` | Print the MCP server settings for Claude Desktop / Claude Code (optional) |
@@ -213,7 +242,9 @@ computer. Scout never needs it: it's off unless you add it to a client.
 | `submit_application` | Presses Submit, only after you said yes for that job and every required field is answered |
 | `close_application` | Closes the form without sending (or after you pressed Submit yourself) |
 | `list_applications` / `daily_summary` | What's open, waiting on you, and sent |
-| `get_settings` / `update_settings` | Titles, locations, level, job sources, extra companies, auto mode, your applicant details |
+| `list_approvals` / `answer_approval` | Forms filled in "Ask me first" mode; Apply (after your yes) or Skip |
+| `application_log` | Everything sent, how, and the site's confirmation |
+| `get_settings` / `update_settings` | Titles, locations, level, job sources, extra companies, Apply for me mode, cover letters, your applicant details |
 | `list_resumes` / `use_resume` | Your resume versions; switching re-scores every job |
 | `set_job_status` / `refresh_jobs` | Save, hide or mark applied; fetch new postings now |
 

@@ -123,16 +123,25 @@
     </div>
   </section>
 
-  <section class="panel step">
+  <section class="panel step" id="apply">
     <div class="num">6</div>
     <div>
-      <h2>Auto mode <span class="chip" style="vertical-align:middle">off by default</span></h2>
-      <p>After each search, auto mode sends an application by itself only when the score is high enough, the form is Greenhouse, Lever or Ashby, you haven't applied before, Scout is sure of every field, there are no salary, visa, demographic or legal questions, there's no CAPTCHA, and today's limit isn't reached. Everything else goes to <a href="/queue">To do</a> with the reason.</p>
+      <h2>Apply for me <span class="chip" style="vertical-align:middle">off by default</span></h2>
+      <p>For new matches at or above your score, Scout tailors your resume, writes a cover letter from it and fills the form in a hidden browser. Logins, CAPTCHAs, boxes that ask you to certify or agree to something, and required fields Scout can't answer always go to <a href="/queue">To do</a>. Scout never tries to get around a CAPTCHA.</p>
+      <div class="seg" style="margin:4px 0 14px;flex-wrap:wrap">
+        {% for v, l in (("off", "Off"), ("ask", "Ask me first"), ("auto", "Auto-apply")) %}
+        <label class="{% if mode == v %}on{% endif %}" style="cursor:pointer"><input type="radio" name="auto_mode" value="{{ v }}" {% if mode == v %}checked{% endif %} hidden onchange="[...this.closest('.seg').children].forEach(c=>c.classList.toggle('on', c.contains(this)))">{{ l }}</label>
+        {% endfor %}
+      </div>
+      <p class="hint" style="margin:0 0 12px"><b>Ask me first</b> sends you a summary (on Telegram if you link it below, and on To do) and submits only after you press Apply. <b>Auto-apply</b> sends by itself only when the form is Greenhouse, Lever or Ashby, Scout is sure of every field and there are no salary, visa, demographic or legal questions; otherwise it asks you first.</p>
       <div style="display:flex;flex-wrap:wrap;gap:22px;align-items:center">
-        <label class="switch"><input type="checkbox" name="auto_enabled" {% if auto.enabled %}checked{% endif %}> Turn on auto mode</label>
         <div class="range"><label for="ams">Min score</label><input id="ams" type="range" name="auto_min_score" min="60" max="100" step="5" value="{{ auto.min_score or 85 }}" oninput="this.nextElementSibling.textContent=this.value"><output>{{ auto.min_score or 85 }}</output></div>
         <label class="range">At most <input type="number" name="auto_daily_cap" value="{{ auto.daily_cap or 10 }}" min="1" max="50" style="width:70px"> a day</label>
+        <label class="range">Ask for <input type="number" name="auto_ask_hours" value="{{ auto.ask_hours or 48 }}" min="1" max="336" style="width:70px"> hours, then move it to To do</label>
       </div>
+      {% set cl = raw.cover_letter or {} %}
+      <input type="hidden" name="cover_shown" value="1">
+      <div style="margin-top:12px"><label class="switch"><input type="checkbox" name="cover_enabled" {% if cl.get("enabled", true) %}checked{% endif %}> Write a cover letter with each tailored resume (only from what's on your resume)</label></div>
     </div>
   </section>
 
@@ -144,6 +153,29 @@
       <p>Scout notes which jobs you save, apply to and hide. With this on, after each search it trains a new score from those choices and switches to it only if it ranks jobs it never saw better than the current one. Every version is kept, so you can go back (<code>python -m jobhunt learn --rollback</code>). Nothing leaves this computer.</p>
       <input type="hidden" name="learn_form" value="1">
       <label class="switch"><input type="checkbox" name="learn_enabled" {% if learning.auto %}checked{% endif %}> Retrain and use the learned score</label>
+    </div>
+  </section>
+
+  <section class="panel step" id="telegram">
+    <div class="num">8</div>
+    <div>
+      <h2>Approve from your phone <span class="chip" style="vertical-align:middle">optional · free</span></h2>
+      <p>Scout can send each "Ask me first" request to Telegram with Apply and Skip buttons. Everyone who runs Scout uses their own bot, so your messages only go to you. It works while Scout is running on this computer.</p>
+      <ol class="hint" style="margin:0 0 12px;padding-left:18px;display:block">
+        <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, pick any name, and copy the token it gives you.</li>
+        <li>Paste the token here. It's saved only in your config.yaml on this computer, never on GitHub.</li>
+        <li>Press <b>Link my phone</b>, open the link on your phone and press <b>Start</b>.</li>
+      </ol>
+      <input type="hidden" name="telegram_shown" value="1">
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <input type="password" name="telegram_token" autocomplete="off" placeholder="{% if tg.has_token %}Token saved (paste a new one to change it){% else %}Bot token from BotFather{% endif %}" style="flex:1;min-width:240px">
+        <button class="btn sm" formaction="/telegram/pair" formnovalidate>{{ icon("send") }} Link my phone</button>
+        {% if tg.linked %}<button class="btn sm" formaction="/telegram/test" formnovalidate>Send a test</button>
+        <button class="btn sm" formaction="/telegram/unlink" formnovalidate>Unlink</button>{% endif %}
+      </div>
+      {% if tg.pair %}<p class="hint" style="margin-top:12px">Open this on your phone and press Start (works for 15 minutes): <a href="{{ tg.pair }}" target="_blank" rel="noopener">{{ tg.pair }}</a>. Then reload this page.</p>
+      {% elif tg.linked %}<p class="hint" style="margin-top:12px">{{ icon("check") }} Linked. Only your chat can answer Scout.</p>{% endif %}
+      {% if tg.has_token %}<label class="switch" style="margin-top:6px"><input type="checkbox" name="telegram_forget"> Forget the token and unlink</label>{% endif %}
     </div>
   </section>
 

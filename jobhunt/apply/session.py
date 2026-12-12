@@ -226,10 +226,14 @@ class ApplySession(threading.Thread):
 
     def __init__(self, url: str, app: dict, saved_path: str | Path, *, resume_pdf: str | None = None,
                  job: dict | None = None, resume_text: str = "", ollama=None, model: str | None = None,
-                 headless: bool = False, profile_dir: str | Path | None = None, browser_channel: str = "chrome"):
+                 headless: bool = False, profile_dir: str | Path | None = None, browser_channel: str = "chrome",
+                 cover_letter: str | None = None, cover_text: str | None = None):
         super().__init__(daemon=True)
         self.url, self.app, self.saved = url, app, SavedAnswers(saved_path)
-        self.kw = dict(resume_pdf=resume_pdf, job=job, resume_text=resume_text, ollama=ollama, model=model)
+        self.kw = dict(resume_pdf=resume_pdf, job=job, resume_text=resume_text, ollama=ollama, model=model,
+                       cover_letter=cover_letter, cover_text=cover_text)
+        self.screenshot_path: str | Path | None = None   # set before finish(submit=True) to keep a picture
+        self.confirmation: str | None = None             # the site's own "thanks for applying" words
         self.headless, self.profile_dir, self.channel = headless, profile_dir, browser_channel
         self.commands: queue.Queue = queue.Queue()
         self.ready = threading.Event()
@@ -253,10 +257,11 @@ class ApplySession(threading.Thread):
             raise RuntimeError(value)
         return value
 
-    def set_answers(self, values: dict[int, object]) -> FillReport:
+    def set_answers(self, values: dict[int, object], remember: bool = True) -> FillReport:
         """Fill fields by their number in self.answers (answers you gave, e.g. through Claude).
-        Those become "sure"; the page highlights are redrawn."""
-        return self._ask("answer", values)
+        Those become "sure"; the page highlights are redrawn. remember=False: don't save them
+        to answers.json (an approved draft written for one job shouldn't be reused elsewhere)."""
+        return self._ask("answer" if remember else "answer_once", values)
 
     def finish(self, submit: bool = False, timeout: float = 60) -> FillReport | None:
         """Learn your answers and close the browser. submit=True clicks Submit first (auto mode only)."""
@@ -303,14 +308,16 @@ class ApplySession(threading.Thread):
                                 break
                             continue
                         reply = rest[0] if rest else None
-                        if cmd == "answer":
+                        if cmd in ("answer", "answer_once"):
                             try:
                                 remembered = 0
                                 for i, value in arg.items():
                                     a = answers[int(i)]
-                                    a.value, a.status, a.source, a.note = value, "sure", "user", ""
+                                    a.value, a.status, a.note = value, "sure", ""
+                                    a.source = "user" if cmd == "answer" else "approved"
                                     # remembered for next time, like answers typed in the window
-                                    if value not in (None, "", []) and a.field.type != "file" and a.sensitive != "legal":
+                                    if cmd == "answer" and value not in (None, "", []) and a.field.type != "file" \
+                                            and a.sensitive != "legal":
                                         self.saved.set(a.field.label, value)
                                         remembered += 1
                                 if remembered:
@@ -330,6 +337,12 @@ class ApplySession(threading.Thread):
                                 self.report.corrected = stats.get("corrected", 0)
                                 if arg:
                                     self.submit_clicked = click_submit(page)
+                                    self.confirmation = confirmation_text(page)
+                                    if self.screenshot_path:
+                                        try:
+                                            page.screenshot(path=str(self.screenshot_path), full_page=True)
+                                        except Exception as e:
+                                            log.info("no confirmation screenshot: %s", e)
                             break
                 finally:
                     try:
@@ -351,8 +364,22 @@ CONFIRM = re.compile(r"(?i)thank(s| you) for (applying|your (application|interes
                      r"(submitted|received)|we('|’)ve received your application|successfully submitted")
 
 
+def confirmation_text(page) -> str | None:
+    """The sentence the site showed after Submit, if it said thanks."""
+    try:
+        body = page.inner_text("body", timeout=3000)
+    except Exception:
+        return None
+    m = CONFIRM.search(body)
+    if not m:
+        return None
+    start = max(0, body.rfind("\n", 0, m.start()) + 1)
+    end = body.find("\n", m.end())
+    return body[start: end if end != -1 else None].strip()[:300]
+
+
 def click_submit(page) -> bool:
-    """Only auto mode calls this, after every rule passed. True if the page then
+    """Only called after every rule passed: auto mode, or your own yes (Apply tap, Claude). True if the page then
     shows a confirmation, or the form went away."""
     clicked = False
     for name in ("Submit application", "Submit Application", "Submit"):

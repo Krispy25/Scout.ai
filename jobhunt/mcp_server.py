@@ -147,6 +147,25 @@ def build_server(tools: ScoutTools):
         return tools.list_applications()
 
     @server.tool()
+    def list_approvals() -> dict:
+        """Forms Scout filled in "Ask me first" mode and is waiting on: job, score, what was filled
+        and from where, what to check. Personal and sensitive values aren't included."""
+        return tools.list_approvals()
+
+    @server.tool()
+    def answer_approval(approval_id: int, action: str, user_confirmed: bool = False) -> dict:
+        """Answer one waiting request. action "skip" hides the job. action "apply" fills the form
+        again, checks it still matches what was approved, and submits: only after the user saw the
+        request and said yes for this job (then pass user_confirmed=true)."""
+        return tools.answer_approval(approval_id, action, user_confirmed)
+
+    @server.tool()
+    def application_log(limit: int = 50) -> dict:
+        """Applications sent, newest first, with how each was sent (you, claude, dashboard, phone,
+        auto) and the confirmation the site showed."""
+        return tools.application_log(limit)
+
+    @server.tool()
     def daily_summary(hours: int = 24) -> dict:
         """What happened lately: new and strong matches, applications sent (and how many by auto
         mode), and what's waiting on the user."""

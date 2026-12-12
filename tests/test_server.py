@@ -60,7 +60,7 @@ def test_setup_saves_config_and_resume(home):
     r = c.post("/setup", data={
         "target_titles": "Data Analyst\nData Scientist", "exclude_titles": "senior",
         "locations": "Chicago, IL", "remote_ok": "on", "level": "entry", "years_experience": "1",
-        "src_greenhouse": "acme\n", "src_lever": "", "src_ashby": "",
+        "src_greenhouse": "acme\n", "src_lever": "", "src_ashby": "", "auto_mode": "off",
     }, files={"resume_file": ("my resume.txt", RESUME.encode(), "text/plain")}, follow_redirects=False)
     assert r.status_code == 303
     raw = yaml.safe_load((home / "config.yaml").read_text())
@@ -68,7 +68,7 @@ def test_setup_saves_config_and_resume(home):
     assert raw["profile"]["locations"] == ["Chicago", "IL"]
     assert raw["sources"]["greenhouse"] == ["acme"] and raw["sources"]["lever"] == []
     assert raw["resume"] == "resumes/my resume.txt" and (home / "resumes" / "my resume.txt").read_text() == RESUME
-    assert raw["auto"]["enabled"] is False
+    assert raw["auto"]["enabled"] is False and raw["auto"]["mode"] == "off"
 
 
 def test_setup_rejects_other_file_types(home):

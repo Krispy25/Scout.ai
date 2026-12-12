@@ -30,7 +30,7 @@ class Answer:
     field: Field
     value: str | list[str] | None      # None = leave empty
     status: str                        # "sure" | "ask"
-    source: str                        # profile | saved | model | rule | none
+    source: str                        # profile | saved | model | rule | cover | user | none
     sensitive: str | None = None       # salary | sponsorship | demographic | legal | None
     note: str = ""
 
@@ -213,7 +213,7 @@ def ask_model(ollama, model: str, fields: list[Field], job: dict, resume_text: s
 
 def decide(fields: list[Field], app: dict, saved: SavedAnswers, *, resume_pdf: str | None = None,
            cover_letter: str | None = None, job: dict | None = None, resume_text: str = "",
-           ollama=None, model: str | None = None) -> list[Answer]:
+           ollama=None, model: str | None = None, cover_text: str | None = None) -> list[Answer]:
     out: list[Answer] = []
     for_model: list[Field] = []
     for f in fields:
@@ -229,6 +229,11 @@ def decide(fields: list[Field], app: dict, saved: SavedAnswers, *, resume_pdf: s
                 out.append(Answer(f, resume_pdf, "sure" if resume_pdf else "ask", "rule" if resume_pdf else "none"))
             else:
                 out.append(Answer(f, None, "ask", "none", note="unknown file upload"))
+            continue
+
+        if cover_text and f.type in ("textarea", "text") and re.search(r"cover letter|letter of interest", low):
+            # the checked cover letter from the job's folder (cover.py)
+            out.append(Answer(f, cover_text, "sure", "cover"))
             continue
 
         if kind == "demographic":

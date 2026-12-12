@@ -65,7 +65,8 @@ EDITABLE = {
     "sources.greenhouse": list, "sources.lever": list, "sources.ashby": list, "sources.careers": list,
     "sources.directory.enabled": bool, "sources.himalayas.enabled": bool, "sources.themuse.enabled": bool,
     "sources.jobicy.enabled": bool,
-    "auto.enabled": bool, "auto.min_score": (int, float), "auto.daily_cap": int,
+    "auto.enabled": bool, "auto.mode": str, "auto.min_score": (int, float), "auto.daily_cap": int,
+    "auto.ask_hours": (int, float), "cover_letter.enabled": bool,
     "server.every_minutes": int,
     "learning.auto": bool, "scoring.learned": bool, "learning.log": bool,
 }
@@ -286,7 +287,8 @@ class ScoutTools:
         self.sessions.pop(row["id"], None)
         if s.submit_clicked:
             db.set_status(self.conn, row["id"], "applied", by="claude")
-            db.set_application_state(self.conn, row["id"], "submitted", "sent from Claude")
+            db.set_application_state(self.conn, row["id"], "submitted", "sent from Claude", how="claude",
+                                     confirmation=s.confirmation)
             return {"submitted": True, "id": row["id"], "optional_left_empty": left_empty,
                     "learned_answers": s.report.learned if s.report else 0}
         db.set_application_state(self.conn, row["id"], "filled",
@@ -319,6 +321,38 @@ class ScoutTools:
             "sent": [{"id": r["id"], "title": r["title"], "company": r["company"],
                       "applied_at": r["applied_at"], "note": r["app_note"]} for r in sent],
         }
+
+    @_locked
+    def list_approvals(self) -> dict:
+        """Filled forms waiting for the user's Apply or Skip ("Ask me first")."""
+        from . import approvals
+        approvals.expire(self.conn)
+        out = []
+        for r in approvals.pending(self.conn):
+            s = approvals.summary_lines(self.conn, r)
+            out.append({"approval_id": r["id"], "job_id": r["job_id"], "state": r["state"],
+                        "expires_at": r["expires_at"], **s})
+        return {"mode": approvals.mode(self.cfg), "waiting": out}
+
+    @_locked
+    def answer_approval(self, approval_id: int, action: str, user_confirmed: bool = False) -> dict:
+        from . import approvals
+        if action == "skip":
+            return dict(approvals.skip(self.conn, approval_id, via="claude"))
+        if action != "apply":
+            raise ValueError('action is "apply" or "skip"')
+        if not user_confirmed:
+            raise ValueError("Show the user this request (list_approvals) and get a clear yes for this job, "
+                             "then call again with user_confirmed=true.")
+        return dict(approvals.apply(self.conn, self.cfg, approval_id, via="claude", by="claude",
+                                    ollama=self.ollama))
+
+    @_locked
+    def application_log(self, limit: int = 50) -> dict:
+        rows = auto.log_rows(self.conn, limit=int(limit))
+        return {"sent": [{"id": r["id"], "title": r["title"], "company": r["company"],
+                          "applied_at": r["applied_at"], "how": r["how"] or "you",
+                          "confirmation": r["confirmation"]} for r in rows]}
 
     @_locked
     def daily_summary(self, hours: int = 24) -> dict:

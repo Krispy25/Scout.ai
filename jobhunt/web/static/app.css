@@ -191,7 +191,7 @@ label.lbl { display: block; font: 800 11.5px var(--font); letter-spacing: .07em;
 .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px 6px 14px; margin-top: auto;
   font-size: 12px; font-weight: 650; color: var(--fg-2); }
 .card-foot .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .actions { display: flex; position: relative; z-index: 1; flex: none; }
+.card .actions { display: flex; position: relative; z-index: 1; flex: none; gap: 6px; }
 .card .actions form { margin: 0; }
 
 /* ---------- job detail ---------- */

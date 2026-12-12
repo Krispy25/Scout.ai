@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config as config_mod
-from . import assistant, auto, db, feedback, pipeline, render
+from . import approvals, assistant, auto, db, feedback, pipeline, render, telegram
 from . import resume_struct as rs
 from . import resumes
 from .llm import Ollama
@@ -53,6 +53,7 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
     app.state.jobhunt = state
     sessions: dict = {}          # job id -> open ApplySession
     app.state.sessions = sessions
+    browser_lock = threading.Lock()   # one hidden browser at a time (Apply for me, approvals)
 
     def cfg() -> dict:
         return config_mod.load(config_path)
@@ -107,10 +108,12 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             if (c.get("deep") or {}).get("enabled", True):
                 done, problem = pipeline.deep(cn, c, resume, ollama)
                 parts.append(f"deep-scored {done}" if not problem else f"deep score skipped: {problem}")
-            if (c.get("auto") or {}).get("enabled"):
-                rep_auto = auto.run(cn, c, ollama=ollama, headless=True)
-                if rep_auto.sent or rep_auto.queued:
-                    parts.append(f"auto mode sent {len(rep_auto.sent)}, queued {len(rep_auto.queued)}")
+            if approvals.mode(c) != "off":
+                with browser_lock:
+                    rep_auto = auto.run(cn, c, ollama=ollama, headless=True)
+                if rep_auto.sent or rep_auto.asked or rep_auto.queued:
+                    parts.append(f"Apply for me: sent {len(rep_auto.sent)}, asked you about "
+                                 f"{len(rep_auto.asked)}, {len(rep_auto.queued)} to do")
             state.last_message = "; ".join(parts)
         except Exception as e:  # shown on the page; the next run tries again
             log.exception("run failed")
@@ -155,11 +158,27 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         scheduler.add_job(tick, "interval", minutes=minutes, next_run_time=datetime.now() + timedelta(seconds=5))
         state.next_run = datetime.now() + timedelta(seconds=5)
 
+    def save_chat(chat_id: str) -> None:
+        raw = config_mod.load_raw(config_path)
+        raw.setdefault("telegram", {})["chat_id"] = str(chat_id)
+        config_mod.save(config_path, raw)
+
+    def load_cfg_safe() -> dict:
+        return cfg() if config_path.exists() else {}
+
+    poller = telegram.Poller(load_cfg_safe, save_chat, ollama_for=lambda c: Ollama(c["ollama_url"]),
+                             browser_lock=browser_lock) if schedule else None
+    app.state.telegram = poller
+
     @asynccontextmanager
     async def lifespan(_app):
         if scheduler:
             scheduler.start()
+        if poller:
+            poller.start()
         yield
+        if poller:
+            poller.stop.set()
         if scheduler:
             scheduler.shutdown(wait=False)
 
@@ -338,9 +357,64 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         except Exception:  # never let the numbers break the page
             log.exception("learning progress failed")
             learning = None
+        approvals.expire(cn)
+        asks = [{**dict(r), "lines": approvals.summary_lines(cn, r)} for r in approvals.pending(cn)]
         return page(request, "queue.html", nav="queue", queue=[dict(r) for r in auto.queue(cn)], learning=learning,
-                    log=[dict(r) for r in auto.log_rows(cn)], summary=auto.summary(cn),
+                    log=[dict(r) for r in auto.log_rows(cn)], summary=auto.summary(cn), asks=asks,
+                    bands=approvals.rate_by_band(cn), mode=approvals.mode(c), linked=telegram.linked(c),
                     auto_cfg=c.get("auto") or {}, sent_today=auto.sent_today(cn))
+
+    @app.post("/approvals/{approval_id}/apply")
+    def approval_apply(approval_id: int, nonce: str = Form("")):
+        cn = conn()
+        row = approvals.get(cn, approval_id)
+        if row is None or row["state"] != "pending" or row["nonce"] != nonce:
+            return RedirectResponse("/queue?msg=" + quote("That request was already handled."), status_code=303)
+        c = cfg()
+
+        def work():
+            with browser_lock:
+                out = approvals.apply(db.connect(c["database"]), c, approval_id, nonce, via="dashboard",
+                                      ollama=Ollama(c["ollama_url"]))
+            log.info("approval %s from the dashboard: %s", approval_id, out["message"])
+
+        if schedule:
+            threading.Thread(target=work, daemon=True).start()
+        return RedirectResponse("/queue?msg=" + quote("Sending. Reload in a minute to see the result."), status_code=303)
+
+    @app.post("/approvals/{approval_id}/skip")
+    def approval_skip(approval_id: int, nonce: str = Form("")):
+        out = approvals.skip(conn(), approval_id, nonce, via="dashboard")
+        return RedirectResponse("/queue?msg=" + quote(out["message"]), status_code=303)
+
+    @app.post("/telegram/pair")
+    async def telegram_pair(request: Request):
+        token = str((await request.form()).get("telegram_token", "")).strip()
+        if token:     # pasted and pressed Link without saving first
+            raw = config_mod.load_raw(config_path)
+            tg = raw.setdefault("telegram", {})
+            if token != tg.get("bot_token"):
+                tg["bot_token"], tg["chat_id"] = token, None
+                config_mod.save(config_path, raw)
+        try:
+            out = telegram.start_pairing(conn(), cfg())
+        except telegram.TelegramError as e:
+            return RedirectResponse("/setup?msg=" + quote(f"Telegram: {e}") + "#telegram", status_code=303)
+        return RedirectResponse(f"/setup?pair={quote(out['link'] or '')}#telegram", status_code=303)
+
+    @app.post("/telegram/test")
+    def telegram_test():
+        ok = telegram.say(cfg(), "Scout is linked. Jobs to approve will show up here.")
+        msg = "Sent a test message to your phone." if ok else "Couldn't send. Check the token and link your phone first."
+        return RedirectResponse("/setup?msg=" + quote(msg) + "#telegram", status_code=303)
+
+    @app.post("/telegram/unlink")
+    def telegram_unlink():
+        raw = config_mod.load_raw(config_path)
+        raw.setdefault("telegram", {})["chat_id"] = None
+        config_mod.save(config_path, raw)
+        return RedirectResponse("/setup?msg=" + quote("Unlinked. Scout won't message your phone.") + "#telegram",
+                                status_code=303)
 
     @app.post("/run")
     def run_now():
@@ -502,9 +576,12 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
                 suggested.setdefault("last_name", parts[-1] if len(parts) > 1 else "")
         except Exception:
             suggested = {}
+        tg = telegram.settings(raw)
         return page(request, "setup.html", raw=raw, has_config=config_path.exists(),
                     applicant=raw.get("applicant") or {}, suggested=suggested,
-                    resume_ok=configured(), nav="setup")
+                    resume_ok=configured(), nav="setup", mode=approvals.mode(raw),
+                    tg={"has_token": bool(tg["token"]), "linked": bool(tg["token"] and tg["chat_id"]),
+                        "pair": request.query_params.get("pair", "")})
 
     @app.post("/setup")
     async def setup_save(request: Request):
@@ -563,9 +640,24 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             raw.setdefault("learning", {})["auto"] = on
             raw.setdefault("scoring", {})["learned"] = on
         auto = raw.setdefault("auto", {})
-        auto["enabled"] = "auto_enabled" in form
-        auto["min_score"] = int(form.get("auto_min_score") or 85)
-        auto["daily_cap"] = int(form.get("auto_daily_cap") or 10)
+        if "auto_mode" in form:
+            m = str(form.get("auto_mode"))
+            auto["mode"] = m if m in approvals.MODES else "off"
+            auto["enabled"] = auto["mode"] == "auto"     # older versions read this
+            auto["min_score"] = int(form.get("auto_min_score") or 85)
+            auto["daily_cap"] = int(form.get("auto_daily_cap") or 10)
+            auto["ask_hours"] = int(form.get("auto_ask_hours") or 48)
+        if "cover_shown" in form:
+            raw.setdefault("cover_letter", {})["enabled"] = "cover_enabled" in form
+        if "telegram_shown" in form:
+            tg = raw.setdefault("telegram", {})
+            token = str(form.get("telegram_token", "")).strip()
+            if token:                        # empty keeps the saved token (the field never shows it)
+                if token != tg.get("bot_token"):
+                    tg["chat_id"] = None     # a new bot: link your phone again
+                tg["bot_token"] = token
+            if "telegram_forget" in form:
+                tg["bot_token"], tg["chat_id"] = None, None
 
         rescore = False
         upload = form.get("resume_file")

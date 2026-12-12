@@ -229,12 +229,24 @@ def tailor_job(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, pdf: 
                 pdf_problem = "Tectonic isn't installed, so only the .tex was made. Install: brew install tectonic"
         except Exception as e:  # keep the .tex even if LaTeX fails
             pdf_problem = str(e)
+    cover_files = None
+    if (cfg.get("cover_letter") or {}).get("enabled", True):
+        from . import cover
+        use_cover_model = (cfg.get("brain") or "ollama") != "claude"
+        cmodel = (cfg.get("cover_letter") or {}).get("model") or model
+        try:
+            letter = cover.write(result.resume, job, ollama=ollama if use_cover_model else None,
+                                 model=cmodel, extra=extra)
+            cover_files = cover.save(letter, folder, pdf=pdf)
+        except Exception as e:  # the resume is still useful without a letter
+            log.warning("cover letter failed: %s", e)
     db.save_tailored(conn, row["id"], str(folder))
     return {
         "folder": str(folder),
         "tex": str(tex_path),
         "pdf": str(pdf_path) if pdf_path else None,
         "pdf_problem": pdf_problem,
+        "cover": cover_files,
         "result": result,
     }
 
@@ -294,9 +306,13 @@ def start_apply(conn, cfg: dict, job_id: str, ollama: Ollama | None = None, head
         resume_text = load_resume(cfg["resume"])
     except Exception:
         resume_text = ""
+    from . import cover
+    a = db.application(conn, row["id"])
+    folder = a["folder"] if a else None
     s = ApplySession(
         row["apply_url"] or row["url"], applicant_profile(cfg), base / "answers.json",
         resume_pdf=resume_file_for(conn, cfg, row["id"]), job=_as_dict(row), resume_text=resume_text,
+        cover_letter=cover.file_for(folder), cover_text=cover.text_for(folder),
         ollama=ollama, model=model, headless=headless, profile_dir=Path(profile_dir).expanduser(),
         browser_channel=acfg.get("browser", "chrome"),
     )
@@ -313,6 +329,6 @@ def finish_apply(conn, session, submitted: bool) -> None:
         feedback.log_form(conn, session.job_id, rep.checked, rep.corrected)
     if submitted:
         db.set_status(conn, session.job_id, "applied")
-        db.set_application_state(conn, session.job_id, "submitted")
+        db.set_application_state(conn, session.job_id, "submitted", how="you")
     elif rep and not rep.error:
         db.set_application_state(conn, session.job_id, "filled")

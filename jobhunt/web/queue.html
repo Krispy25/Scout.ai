@@ -11,19 +11,51 @@
     <span class="kicker">The last 24 hours</span>
     <p><b>{{ summary.new_jobs }}</b> new matches, <b>{{ summary.strong_new }}</b> of them strong.
       {% if summary.sent %}Sent <b>{{ summary.sent|length }}</b> application{{ "s" if summary.sent|length != 1 }}{% if summary.sent_auto %}, {{ summary.sent_auto }} by auto mode{% endif %}.{% endif %}
-      <b>{{ summary.waiting }}</b> waiting on you.</p>
-    {% if summary.sent %}<ul class="list good" style="margin-top:12px">{% for r in summary.sent %}<li>{{ icon("check") }}<span>{{ r.title }} at {{ r.company|company }} <span class="muted small">· {{ r.applied_at|ago }}{% if (r.note or "").startswith("auto") %} · auto{% endif %}</span></span></li>{% endfor %}</ul>{% endif %}
+      {% if summary.asking %}<b>{{ summary.asking }}</b> ready for your yes, {% endif %}<b>{{ summary.waiting }}</b> waiting on you.</p>
+    {% if summary.sent %}<ul class="list good" style="margin-top:12px">{% for r in summary.sent %}<li>{{ icon("check") }}<span>{{ r.title }} at {{ r.company|company }} <span class="muted small">· {{ r.applied_at|ago }}{% if (r.note or "").startswith("auto") %} · auto-apply{% endif %}</span></span></li>{% endfor %}</ul>{% endif %}
   </div>
   <div style="text-align:right">
-    {% if auto_cfg.enabled %}
-      <span class="chip accent">Auto mode on</span>
+    {% if mode == "auto" %}
+      <span class="chip accent">Auto-apply on</span>
       <div class="hint" style="justify-content:flex-end">score {{ auto_cfg.min_score or 85 }}+ · {{ sent_today }}/{{ auto_cfg.daily_cap or 10 }} sent today</div>
+    {% elif mode == "ask" %}
+      <span class="chip accent">Ask me first</span>
+      <div class="hint" style="justify-content:flex-end">score {{ auto_cfg.min_score or 85 }}+ · {% if linked %}asks on Telegram and here{% else %}asks here · <a href="/setup#telegram">link your phone</a>{% endif %}</div>
     {% else %}
-      <span class="chip">Auto mode off</span>
-      <div class="hint" style="justify-content:flex-end"><a href="/setup">Turn it on in Settings</a></div>
+      <span class="chip">Apply for me: off</span>
+      <div class="hint" style="justify-content:flex-end"><a href="/setup#apply">Turn it on in Settings</a></div>
     {% endif %}
   </div>
 </section>
+
+{% if asks %}
+<div class="section-title"><h2>Ready for your <em>yes</em></h2><span class="kicker">{{ asks|length }} filled · nothing sent until you press Apply</span></div>
+<div class="grid-cards asks">
+  {% for a in asks %}{% set L = a.lines %}
+  <article class="card ask">
+    <div class="card-top">
+      <div class="card-body">
+        <a class="title" href="/job/{{ a.job_id }}">{{ L.title }}</a>
+        <div class="co">{{ L.company|company }}</div>
+      </div>
+      {{ ring(L.score) }}
+    </div>
+    <ul class="list good" style="padding:0 14px">{% for x in L.filled[:8] %}<li>{{ icon("check") }}<span>{{ x }}</span></li>{% endfor %}
+      {% if L.filled|length > 8 %}<li class="muted small">and {{ L.filled|length - 8 }} more</li>{% endif %}</ul>
+    {% if L.check %}<ul class="list bad" style="padding:0 14px">{% for x in L.check %}<li>{{ icon("alert") }}<span>{{ x }}</span></li>{% endfor %}</ul>{% endif %}
+    <div class="card-foot" style="padding:12px 14px 14px">
+      <span class="where">{% if a.state == "applying" %}Sending…{% else %}open until {{ a.expires_at[:16]|replace("T", " ") }} UTC{% endif %}</span>
+      {% if a.state == "pending" %}
+      <span class="actions">
+        <form method="post" action="/approvals/{{ a.id }}/skip"><input type="hidden" name="nonce" value="{{ a.nonce }}"><button class="btn sm">Skip</button></form>
+        <form method="post" action="/approvals/{{ a.id }}/apply" data-busy="Sending…"><input type="hidden" name="nonce" value="{{ a.nonce }}"><button class="btn primary sm">{{ icon("send") }} Apply</button></form>
+      </span>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
 
 <div class="section-title"><h2>Needs <em>you</em></h2><span class="kicker">{{ queue|length }} waiting</span></div>
 {% if not queue %}
@@ -67,7 +99,10 @@
   {% for j in log %}
   <a href="/job/{{ j.id }}" style="display:flex;gap:14px;align-items:center;padding:14px 18px;color:inherit;text-decoration:none;{% if not loop.last %}border-bottom:2px solid var(--line){% endif %}">
     <div style="flex:1;min-width:0"><span style="font-weight:800;font-size:16px">{{ j.title }}</span><div class="muted small">{{ j.company|company }} · {{ j.location or "-" }}</div></div>
-    {% if (j.app_note or "").startswith("auto") %}<span class="chip accent">{{ icon("sparkles") }}auto</span>{% endif %}
+    {% if j.how == "auto" or (j.app_note or "").startswith("auto") %}<span class="chip accent">{{ icon("sparkles") }}auto-apply</span>
+    {% elif j.how == "phone" %}<span class="chip accent">your yes, phone</span>
+    {% elif j.how == "dashboard" %}<span class="chip">your yes, here</span>{% endif %}
+    {% if j.confirmation %}<span class="chip good" title="{{ j.confirmation }}">{{ icon("check") }}confirmed</span>{% endif %}
     <span class="kicker" style="white-space:nowrap">{{ j.applied_at|ago }}</span>
   </a>
   {% endfor %}
@@ -82,6 +117,9 @@
   <div><b>{% if wk and wk.top10 %}{{ (100 * wk.top10_kept / wk.top10)|round|int }}%{% else %}-{% endif %}</b><span>of top-10 jobs you judged this week were keepers</span></div>
   <div><b>{% if learning.ask.up + learning.ask.down %}{{ (100 * learning.ask.up / (learning.ask.up + learning.ask.down))|round|int }}%{% else %}-{% endif %}</b><span>Ask Scout answers you rated good ({{ learning.ask.up + learning.ask.down }} rated)</span></div>
 </div>
+{% if learning.approvals %}{% set bands = learning.approvals %}
+<p class="hint" style="margin-top:10px">You said Apply to {% for b in bands %}{{ b.applied }} of {{ b.answered }} jobs scored {{ b.band }}{{ ", " if not loop.last else "." }}{% endfor %} If you skip most of a range, raise your score in <a href="/setup#apply">Settings</a>.</p>
+{% endif %}
 <p class="hint" style="margin-top:10px">{% if learning.learning_auto %}Scout retrains after each search once {{ learning.min_new_labels }} more jobs are marked, and only switches when the new score ranks jobs it never saw better.{% else %}Turn on "Learn from my choices" in <a href="/setup">Settings</a> to let Scout retrain its score by itself.{% endif %} Everything stays on this computer.</p>
 {% endif %}
 {% endblock %}

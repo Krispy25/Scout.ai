@@ -239,7 +239,16 @@ def progress(conn, cfg: dict) -> dict:
         "weeks": weekly(conn),
         "last_eval": last_metric(conn, "golden"),
         "last_mine": last_metric(conn, "mine"),
+        "approvals": _approval_bands(conn),
     }
+
+
+def _approval_bands(conn) -> list[dict]:
+    try:
+        from . import approvals
+        return approvals.rate_by_band(conn)
+    except Exception:   # an older database without the approvals table
+        return []
 
 
 def _pct(a: int, b: int) -> str:
@@ -264,6 +273,9 @@ def progress_text(p: dict) -> str:
     if p["last_check"]:
         c = p["last_check"]
         lines.append(f"Last check ({(c['at'] or '')[:16]}): {c['verdict']}. {c.get('why') or ''}".rstrip())
+    if p.get("approvals"):
+        lines.append("Apply requests you said yes to: " + ", ".join(
+            f"{b['applied']} of {b['answered']} scored {b['band']}" for b in p["approvals"]) + ".")
     a = p["ask"]
     lines.append(f"Ask Scout ratings: {a['up']} good, {a['down']} wrong ({a['corrected']} with your correction).")
     if p["weeks"]:
