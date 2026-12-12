@@ -42,7 +42,11 @@ user about blocked ones instead of retrying with invented facts. Never answer sa
 visa/sponsorship, demographic or legal/certification questions on the user's behalf:
 ask them and pass their exact answer. Never submit without the user's clear yes for
 that specific job. If a form has a CAPTCHA, the user solves it and submits in the
-browser window themselves."""
+browser window themselves.
+
+Hiring contacts (find_contacts, draft_outreach) are optional and spend the user's own
+Hunter credits, so look people up only when the user asks. Scout never emails anyone:
+show the draft and let the user send it from their own email, one person at a time."""
 
 
 def _server_class():
@@ -164,6 +168,22 @@ def build_server(tools: ScoutTools):
         """Applications sent, newest first, with how each was sent (you, claude, dashboard, phone,
         auto) and the confirmation the site showed."""
         return tools.application_log(limit)
+
+    @server.tool()
+    def find_contacts(job_id: str, who: str = "recruiters", refresh: bool = False) -> dict:
+        """People at the job's company: who "recruiters" (recruiters and HR) or "team" (managers and
+        leads on the hiring team), with name, role, email, how sure (Verified, Likely, Guessed) and
+        where the email came from. Uses the user's own Hunter credits (about 1 per email found) unless
+        the company was looked up in the last 30 days; refresh=true looks again. Needs hiring contacts
+        turned on in Settings, step 9. Scout never emails these people."""
+        return tools.find_contacts(job_id, who, refresh)
+
+    @server.tool()
+    def draft_outreach(job_id: str, email: str) -> dict:
+        """A short email draft to one contact of this job, written only from the user's resume
+        (checked like the cover letter). The user reads, edits and sends it themselves; there is no
+        send tool, and contacts marked Don't contact are refused."""
+        return tools.draft_outreach(job_id, email)
 
     @server.tool()
     def daily_summary(hours: int = 24) -> dict:

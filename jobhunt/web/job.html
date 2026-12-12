@@ -124,6 +124,104 @@
       <div class="desc" id="desc">{{ job.description|tidy }}</div>
       {% if (job.description or "")|length > 1800 %}<button class="btn ghost sm" style="margin-top:10px" data-expand="#desc">Show full posting</button>{% endif %}
     </section>
+
+    {% if people %}{% set P = people %}
+    <section class="panel pad people" id="people">
+      <div class="section-title">
+        <h2>People to reach</h2>
+        {% if P.enabled and P.has_key %}<span class="muted small">{{ P.left|round(1)|replace(".0", "") }} of {{ P.budget|round|int }} Hunter credits left this month</span>{% endif %}
+      </div>
+      {% if not P.enabled or not P.has_key %}
+        <p style="margin:0;color:var(--fg-2)">Scout can list recruiters, HR and hiring managers at {{ P.company }} with their emails, using your own free Hunter.io key. It's off until you turn it on in <a href="/setup#contacts">Settings, step 9</a>.</p>
+      {% else %}
+        <div class="people-find">
+          {% for w, label in P.who_names.items() %}
+          <form method="post" action="/job/{{ job.id }}/contacts/find" data-busy="Looking…">
+            <input type="hidden" name="who" value="{{ w }}">
+            {% if P.looked[w] %}
+              <button class="btn sm" name="refresh" value="1" title="Looks again and uses credits">{{ icon("refresh") }} {{ label }}: look again (up to {{ P.per_lookup }} credits)</button>
+            {% else %}
+              <button class="btn sm {% if loop.first %}primary{% endif %}">{{ icon("search") }} Find {{ label|lower }} (up to {{ P.per_lookup }} credits)</button>
+            {% endif %}
+          </form>
+          {% endfor %}
+        </div>
+        <p class="hint">{{ icon("info") }} Only these buttons use credits. Each email Hunter finds costs about 1; none if it finds nobody. Results are kept for 30 days and shared by every job at {{ P.company }}.</p>
+        <details class="adv" style="margin-top:6px"><summary>{{ icon("globe") }} Searching {% if P.domain %}<b>{{ P.domain }}</b>{% if P.domain_how == "posting" %} (from the posting){% elif P.domain_how == "you" %} (you set this){% endif %}{% else %}by the name "{{ P.company }}"{% endif %}. Wrong company?</summary>
+          <form method="post" action="/job/{{ job.id }}/contacts/domain" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <input name="domain" placeholder="company web address, e.g. example.com" value="{{ P.domain or '' }}" style="flex:1;min-width:200px">
+            <button class="btn sm">Use this</button>
+          </form>
+        </details>
+      {% endif %}
+
+      {% set shown = P.people|rejectattr("do_not_contact")|list %}
+      {% if shown or P.posting %}
+      <ul class="contacts">
+        {% for c in shown %}
+        <li>
+          <div class="who">
+            <b>{{ c.name or "Team inbox" }}</b>{% if c.position %}<span class="muted">, {{ c.position }}</span>{% endif %}
+            <span class="chip {{ {'verified': 'good', 'likely': 'accent', 'guessed': 'warn'}[c.badge] }}" title="{{ c.badge_help }}">{{ c.badge_text }}</span>
+            {% if c.confidence %}<span class="muted small">{{ c.confidence }}% sure</span>{% endif %}
+          </div>
+          <div class="addr"><code>{{ c.email }}</code> <button type="button" class="btn ghost sm" data-copy="{{ c.email }}">Copy</button></div>
+          <div class="muted small">{{ c.where }}{% if c.first_source %} · <a href="{{ c.first_source }}" target="_blank" rel="noopener nofollow">source page</a>{% endif %}{% if c.linkedin %} · <a href="{{ c.linkedin }}" target="_blank" rel="noopener nofollow">LinkedIn</a>{% endif %}{% if c.badge == "guessed" %} · may bounce{% endif %}</div>
+          <div class="acts">
+            <form method="post" action="/job/{{ job.id }}/outreach" data-busy="Writing…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm primary">{{ icon("send") }} Draft email</button></form>
+            {% if c.badge != "verified" %}<form method="post" action="/job/{{ job.id }}/contacts/verify" data-busy="Checking…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm" title="Uses half a credit">Verify</button></form>{% endif %}
+            <form method="post" action="/job/{{ job.id }}/contacts/hide"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn ghost sm">Not this person</button></form>
+            <form method="post" action="/job/{{ job.id }}/contacts/dnc"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn ghost sm">Don't contact</button></form>
+          </div>
+        </li>
+        {% endfor %}
+        {% for c in P.posting if not c.do_not_contact %}
+        <li>
+          <div class="who"><b>{{ c.email }}</b> <span class="chip" title="{{ c.badge_help }}">{{ c.badge_text }}</span></div>
+          <div class="addr"><button type="button" class="btn ghost sm" data-copy="{{ c.email }}">Copy</button></div>
+          <div class="acts">
+            <form method="post" action="/job/{{ job.id }}/outreach" data-busy="Writing…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm">{{ icon("send") }} Draft email</button></form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if P.eu %}<p class="hint">{{ icon("alert") }} This company is in Europe, where some countries expect consent even for work email. Check the rules there before you write.</p>{% endif %}
+      <p class="hint">{{ icon("info") }} Scout never emails anyone. Write one person at a time, keep it honest, and stop if they ask you to.</p>
+      {% if P.people %}<form method="post" action="/job/{{ job.id }}/contacts/forget" style="margin-top:8px"><button class="btn ghost sm">{{ icon("trash") }} Forget these contacts</button></form>{% endif %}
+      {% elif P.enabled and P.has_key and (P.looked.recruiters or P.looked.team) %}
+      <p class="muted" style="margin:12px 0 0">Nobody found yet. Check the company's web address above, or try the other button.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if drafts %}
+    <section class="panel pad" id="outreach">
+      <div class="section-title"><h2>Your email drafts</h2></div>
+      {% for d in drafts %}
+      {% if d.state == "draft" and (open_draft == d.id|string or loop.first) %}
+      <form method="post" action="/outreach/{{ d.id }}/save" class="draft">
+        <div class="muted small">To <b>{{ d.email }}</b> · written by {{ d.by }}</div>
+        <label class="lbl">Subject</label>
+        <input name="subject" value="{{ d.subject }}" style="width:100%">
+        <label class="lbl">Message</label>
+        <textarea class="grow" name="body" rows="10">{{ d.body }}</textarea>
+        {% if d.dropped %}<details class="adv" style="margin-top:8px"><summary>{{ icon("layers") }} {{ d.dropped|length }} sentence(s) dropped by the checks</summary>
+          <ul class="list bad">{% for x in d.dropped %}<li>{{ icon("x") }}<span>{{ x[0] }} <span class="muted">({{ x[1] }})</span></span></li>{% endfor %}</ul></details>{% endif %}
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <a class="btn primary" href="{{ d.mailto }}">{{ icon("send") }} Open in my email app</a>
+          <button type="button" class="btn" data-copy-from="{{ d.id }}">Copy</button>
+          <button class="btn" name="action" value="save">Save edits</button>
+          <button class="btn" name="action" value="sent">{{ icon("check") }} I sent it</button>
+          <button class="btn ghost" name="action" value="delete">Delete</button>
+        </div>
+        <p class="hint">{{ icon("info") }} Save your edits before you open it in your email app. You send it yourself; Scout only keeps the draft.</p>
+      </form>
+      {% else %}
+      <div class="draft-row muted small">{{ d.email }} · {{ d.subject }} · {% if d.state == "sent" %}sent {{ d.sent_at|ago }}{% else %}<a href="/job/{{ job.id }}?draft={{ d.id }}#outreach">draft</a>{% endif %}</div>
+      {% endif %}
+      {% endfor %}
+    </section>
+    {% endif %}
   </div>
 
   <aside class="sticky">

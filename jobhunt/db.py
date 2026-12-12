@@ -102,6 +102,70 @@ CREATE TABLE IF NOT EXISTS kv (
     value         TEXT
 );
 
+-- hiring contacts (contacts.py, off by default): people at a job's company, from
+-- Hunter.io with your own key. Stays on this computer; old ones are deleted.
+CREATE TABLE IF NOT EXISTS contacts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    company       TEXT NOT NULL,     -- the job's company, as a key (contacts.company_key)
+    domain        TEXT,
+    who           TEXT,              -- recruiters | team
+    email         TEXT NOT NULL,
+    type          TEXT,              -- personal | generic
+    first_name    TEXT,
+    last_name     TEXT,
+    position      TEXT,
+    department    TEXT,
+    seniority     TEXT,
+    confidence    INTEGER,           -- Hunter's 0-100 guess that the address is right
+    verification  TEXT,              -- valid | accept_all | unknown | invalid ...
+    verified_at   TEXT,
+    provenance    TEXT,              -- found (on a web page) | inferred (from the email pattern)
+    sources       TEXT,              -- JSON: pages it was seen on
+    linkedin      TEXT,              -- only a link Hunter gave; Scout never opens LinkedIn
+    provider      TEXT,
+    fetched_at    TEXT NOT NULL,
+    hidden        INTEGER DEFAULT 0, -- you pressed "Not this person"
+    UNIQUE(company, email)
+);
+CREATE TABLE IF NOT EXISTS company_domains (
+    company       TEXT PRIMARY KEY,
+    domain        TEXT NOT NULL,
+    how           TEXT,              -- posting | hunter | you
+    country       TEXT,
+    at            TEXT NOT NULL
+);
+-- every lookup and how many credits it used, for the monthly budget
+CREATE TABLE IF NOT EXISTS contact_lookups (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    at            TEXT NOT NULL,
+    company       TEXT NOT NULL,
+    domain        TEXT,
+    who           TEXT,              -- recruiters | team | verify
+    provider      TEXT,
+    credits       REAL DEFAULT 0,
+    found         INTEGER DEFAULT 0,
+    ok            INTEGER DEFAULT 1, -- 1 = a finished search (kept as the cache)
+    note          TEXT
+);
+-- drafts of emails you might send yourself (outreach.py); Scout never sends them
+CREATE TABLE IF NOT EXISTS outreach (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id        TEXT NOT NULL,
+    email         TEXT NOT NULL,
+    subject       TEXT,
+    body          TEXT,
+    by            TEXT,              -- model name or "template"
+    dropped       TEXT,              -- JSON: sentences removed by the checks, and why
+    state         TEXT DEFAULT 'draft',  -- draft | sent (you said you sent it)
+    created_at    TEXT NOT NULL,
+    sent_at       TEXT
+);
+CREATE TABLE IF NOT EXISTS do_not_contact (
+    email         TEXT PRIMARY KEY,
+    at            TEXT NOT NULL,
+    note          TEXT
+);
+
 -- eval results and scorer checks over time
 CREATE TABLE IF NOT EXISTS metrics (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,

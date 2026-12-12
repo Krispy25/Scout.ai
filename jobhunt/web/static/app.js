@@ -150,6 +150,17 @@
     btn.textContent = el.classList.contains('open') ? 'Show less' : 'Show full posting';
   }));
 
+  // copy an email address, or a whole draft (subject + message)
+  const copied = (btn, text) => {
+    const done = () => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1400); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  };
+  $$('[data-copy]').forEach(btn => btn.addEventListener('click', () => copied(btn, btn.dataset.copy)));
+  $$('[data-copy-from]').forEach(btn => btn.addEventListener('click', () => {
+    const f = btn.closest('form');
+    copied(btn, 'Subject: ' + $('[name=subject]', f).value + '\n\n' + $('[name=body]', f).value);
+  }));
+
   // buttons that do slow work show it
   $$('form[data-busy]').forEach(f => f.addEventListener('submit', () => {
     const b = $('button[type=submit], button:not([type])', f);

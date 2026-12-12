@@ -241,6 +241,15 @@ Scout.ai, on 2026-12-10), MIT licensed.
   silenced, errors redacted) and is not editable through MCP. SMS (paid),
   Gmail app passwords (Google discourages them) and ntfy (public topics) were
   ruled out. Telegram is optional; the To do page always shows requests.
+- **Hiring contacts come from the user's own Hunter.io key** (2026-12-12; plan in
+  `docs/plans/hiring-contacts.md`): off by default, looked up only when the user
+  presses Find, cached per company for 30 days, capped per search and per month,
+  deleted after 90 days. The key lives only in the gitignored `config.yaml` (or
+  `HUNTER_API_KEY`), goes to Hunter as a header, is never shown, logged or
+  editable through MCP. Apollo (API terms), Snov.io (no free API), LinkedIn
+  scraping and mail-server pinging were ruled out. **Scout never sends
+  outreach email**: it writes checked drafts (same no-invention rules as cover
+  letters) that the user sends from their own email app.
 - **An approval covers exactly what the user saw**: Apply re-opens the form,
   refuses if the form's questions changed (fingerprint), and puts back the
   exact approved answers (`set_answers(remember=False)`, so one-job drafts never
@@ -290,6 +299,10 @@ jobhunt/
                retrain + history + rollback, replay of rated answers, metrics,
                weekly progress (eval/LEARNING.md)
   resumes.py   resume versions: list, add, switch, remove
+  contacts.py  hiring contacts: Hunter client (key redacted), company domain
+               guessing, badges, per-company cache, credit budget, do-not-contact
+  outreach.py  short outreach email drafts from the resume, checked like cover
+               letters; mailto links; Scout never sends them
   server.py    FastAPI app: board, job pages, setup, resume, queue, Ask Scout,
                /status (polled by the page), hourly APScheduler sweep
   auto.py      auto mode + review queue (step 6)
@@ -318,7 +331,7 @@ docs/         the Scout website (GitHub Pages from main /docs): index.html,
               assets/site.css, assets/shots (screenshots, also used by the
               README), assets/fonts, favicons. Plain HTML/CSS, no build step.
 config.example.yaml   all settings, commented
-tests/        148 pytest tests (5 skip without a browser or real data); network,
+tests/        179 pytest tests (5 skip without a browser or real data); network,
               Ollama and browsers are mocked;
               test_mcp.py starts the real MCP server and talks JSON-RPC to it
 ```
@@ -408,6 +421,15 @@ Test: `python -m pytest -q`.
   - Not verified: a real Telegram bot on a phone; the second-visit refill and
     Submit on live Greenhouse/Lever/Ashby forms; a real cover letter from
     qwen2.5. Try "Ask me first" with one job first.
+- [x] Step 6c: hiring contacts on each job (2026-12-12; plan in
+      `docs/plans/hiring-contacts.md`). `contacts.py`, `outreach.py`; DB tables
+      `contacts`, `company_domains`, `contact_lookups`, `outreach`,
+      `do_not_contact`. Job page "People to reach" and "Your email drafts";
+      Settings step 9 (switch, key, Test key, people per search). CLI
+      `contacts`, `outreach`. MCP `find_contacts`, `draft_outreach`.
+      Tests: `tests/test_contacts.py` (fake Hunter).
+  - Not verified: a real Hunter key and response, `/v2/account` (parsed
+    loosely), a real draft from qwen2.5. No Ask Scout action for contacts yet.
 - [ ] Step 7: polish + launch: website in docs/ (live), MIT license, README with demo GIF, Show HN, Reddit
       (r/cscareerquestions, r/jobs), LinkedIn
 - [x] Optional Claude connection (MCP server, `brain: claude`, `claude-setup`)
@@ -448,6 +470,10 @@ Test: `python -m pytest -q`.
   try "Ask me first" on one real job. Watch whether the second visit to a live
   form ever trips the "form changed" check by mistake (fingerprint uses
   label, type, required and options).
+- Hiring contacts (2026-12-12): the maintainer needs a free hunter.io key,
+  pasted in Settings step 9, then press Test key and try Find on one job.
+  Check that real domain-search results parse and that the company domain
+  guess is right for board slugs.
 - Brand: logo is locked (notched pennant); keep refining the rest of the look with the maintainer.
 
 ## Working rules for this repo

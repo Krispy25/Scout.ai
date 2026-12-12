@@ -378,3 +378,14 @@ details.adv[open] summary::after { content: "–"; }
 .ask-form .btn { min-width: 52px; min-height: 52px; padding: 0; }
 @media (max-width: 860px) { .ask-fab { right: 14px; bottom: 14px; } .ask { box-shadow: none; border-left: 0; } }
 .toast.sticky { background: var(--ink); color: var(--on-ink); box-shadow: 5px 5px 0 var(--blue); bottom: 84px; }
+
+/* People to reach (hiring contacts) */
+.people-find { display: flex; flex-wrap: wrap; gap: 8px; }
+.contacts { list-style: none; padding: 0; margin: 16px 0 0; border-top: var(--b); }
+.contacts li { padding: 14px 0; border-bottom: 1px solid var(--faint); display: flex; flex-direction: column; gap: 6px; }
+.contacts .who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.contacts .addr { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.contacts .addr code { font-size: 13.5px; word-break: break-all; }
+.contacts .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft input, .draft textarea { width: 100%; }
+.draft-row { padding: 8px 0; border-top: 1px solid var(--faint); }

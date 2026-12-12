@@ -179,6 +179,27 @@
     </div>
   </section>
 
+  <section class="panel step" id="contacts">
+    <div class="num">9</div>
+    <div>
+      <h2>Hiring contacts <span class="chip" style="vertical-align:middle">optional · free key</span></h2>
+      <p>On each job, Scout can list recruiters, HR and hiring managers at that company with their emails, and draft a short note from your resume that you send yourself. It uses Hunter.io with your own free key (50 credits a month, about 1 per email found), and only when you press <b>Find</b> on a job. Scout never emails anyone.</p>
+      <ol class="hint" style="margin:0 0 12px;padding-left:18px;display:block">
+        <li>Make a free account at <a href="{{ ct.signup }}" target="_blank" rel="noopener">hunter.io</a> (no card needed).</li>
+        <li>In Hunter, open <b>API</b> from your account menu and copy your API key.</li>
+        <li>Paste it here and press <b>Test key</b>. It's saved only in your config.yaml on this computer, never on GitHub.</li>
+      </ol>
+      <input type="hidden" name="contacts_shown" value="1">
+      <label class="switch"><input type="checkbox" name="contacts_enabled" {% if ct.enabled %}checked{% endif %}> Show People to reach on each job</label>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px">
+        <input type="password" name="hunter_key" autocomplete="off" placeholder="{% if ct.has_key %}Key saved (paste a new one to change it){% else %}Hunter API key{% endif %}" style="flex:1;min-width:240px">
+        <button class="btn sm" formaction="/contacts/test" formnovalidate>Test key</button>
+      </div>
+      <label class="range" style="margin-top:12px">People per search <input type="number" name="contacts_per_lookup" value="{{ ct.per_lookup }}" min="1" max="10" style="width:70px"> (each one found uses about 1 credit)</label>
+      {% if ct.has_key %}<label class="switch" style="margin-top:6px"><input type="checkbox" name="hunter_forget"> Forget the key</label>{% endif %}
+    </div>
+  </section>
+
   <div class="panel savebar">
     <span class="muted small">Saving starts a new search right away.</span>
     <button class="btn primary">{{ icon("search") }} {% if resume_ok %}Save and search{% else %}Save and find jobs{% endif %}</button>

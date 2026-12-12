@@ -209,6 +209,21 @@ telegram:
   bot_token:
   chat_id:           # filled in when you link your phone
 
+# Hiring contacts (Settings, step 9). Off by default. On each job, "People to reach"
+# lists recruiters, HR and hiring managers with their emails, from Hunter.io with your
+# own free key (hunter.io: 50 credits a month, about 1 per email found). Scout only
+# looks people up when you press Find, keeps results 30 days, and never emails anyone:
+# "Draft email" writes a note from your resume that you send yourself.
+# The key can also come from the HUNTER_API_KEY environment variable. Never commit it.
+contacts:
+  enabled: false
+  per_lookup: 5        # people per search (1-10; Hunter's free plan shows at most 10)
+  monthly_budget: 50   # stop before Hunter's free credits run out
+  cache_days: 30       # reuse a company's list this long (costs nothing)
+  keep_days: 90        # delete saved contacts after this long
+  hunter:
+    api_key:
+
 apply:
   browser: chrome      # uses your installed Chrome; falls back to Playwright's Chromium
   # profile_dir: ~/.jobhunt/browser   # where the browser keeps cookies between applications

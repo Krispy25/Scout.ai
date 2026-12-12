@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config as config_mod
-from . import approvals, assistant, auto, db, feedback, pipeline, render, telegram
+from . import approvals, assistant, auto, contacts, db, feedback, outreach, pipeline, render, telegram
 from . import resume_struct as rs
 from . import resumes
 from .llm import Ollama
@@ -254,7 +254,15 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             applying = {"state": sess.state, "filled": r.filled if r else 0, "ask": r.ask if r else [],
                         "captcha": r.captcha if r else False, "error": r.error if r else None,
                         "sensitive": r.sensitive if r else []}
+        c = cfg()
+        try:
+            people = contacts.view(cn, c, dict(row))
+        except Exception:   # never let the contacts panel break the job page
+            log.exception("contacts view failed")
+            people = None
+        drafts = outreach.for_job(cn, row["id"])
         return page(request, "job.html", job=dict(row), extra=json.loads(row["extra"] or "{}"), applying=applying,
+                    people=people, drafts=drafts, open_draft=request.query_params.get("draft", ""),
                     app_state=(app_row["state"] if app_row else None),
                     details=json.loads(row["score_details"] or "{}"),
                     deep=json.loads(row["deep_details"] or "{}"), tailored=tailored, nav="jobs")
@@ -333,6 +341,115 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         msg = ("Marked as applied. " if submitted == "yes" else "Closed. ") + \
               (f"Remembered {learned} of your answers for next time." if learned else "")
         return RedirectResponse(f"/job/{job_id}?msg={quote(msg.strip())}", status_code=303)
+
+    # ---------- hiring contacts (off by default; Settings step 9) ----------
+
+    def _job_or_404(cn, job_id: str) -> dict:
+        row = db.get(cn, job_id)
+        if row is None:
+            raise HTTPException(404, "No such job")
+        return dict(row)
+
+    def _to_job(job_id: str, msg: str, anchor: str = "people", extra: str = "") -> RedirectResponse:
+        return RedirectResponse(f"/job/{quote(job_id, safe=':')}?msg={quote(msg)}{extra}#{anchor}", status_code=303)
+
+    @app.post("/job/{job_id}/contacts/find")
+    def contacts_find(job_id: str, who: str = Form("recruiters"), refresh: str = Form("")):
+        cn = conn()
+        job = _job_or_404(cn, job_id)
+        try:
+            out = contacts.find(cn, cfg(), job, who=who, refresh=bool(refresh))
+            msg = out["message"]
+        except contacts.ContactsError as e:
+            msg = str(e)
+        return _to_job(job_id, msg)
+
+    @app.post("/job/{job_id}/contacts/verify")
+    def contacts_verify(job_id: str, email: str = Form(...)):
+        cn = conn()
+        job = _job_or_404(cn, job_id)
+        try:
+            msg = contacts.verify(cn, cfg(), job["company"], email)["message"]
+        except contacts.ContactsError as e:
+            msg = str(e)
+        return _to_job(job_id, msg)
+
+    @app.post("/job/{job_id}/contacts/hide")
+    def contacts_hide(job_id: str, email: str = Form(...)):
+        cn = conn()
+        contacts.hide(cn, _job_or_404(cn, job_id)["company"], email)
+        return _to_job(job_id, "Hidden.")
+
+    @app.post("/job/{job_id}/contacts/dnc")
+    def contacts_dnc(job_id: str, email: str = Form(...)):
+        cn = conn()
+        _job_or_404(cn, job_id)
+        contacts.mark_do_not_contact(cn, email)
+        return _to_job(job_id, "Got it. Scout won't draft emails to that address.")
+
+    @app.post("/job/{job_id}/contacts/forget")
+    def contacts_forget(job_id: str):
+        cn = conn()
+        n = contacts.forget(cn, _job_or_404(cn, job_id)["company"])
+        return _to_job(job_id, f"Removed {n} saved contact{'s' if n != 1 else ''} for this company.")
+
+    @app.post("/job/{job_id}/contacts/domain")
+    def contacts_domain(job_id: str, domain: str = Form("")):
+        cn = conn()
+        job = _job_or_404(cn, job_id)
+        d = contacts.clean_domain(domain)
+        if not d:
+            return _to_job(job_id, "That doesn't look like a web address. Try something like example.com.")
+        contacts.set_domain(cn, job["company"], d, "you")
+        return _to_job(job_id, f"Scout will look up people at {d} for {contacts.company_label(job['company'])}.")
+
+    @app.post("/job/{job_id}/outreach")
+    def outreach_new(job_id: str, email: str = Form(...)):
+        cn = conn()
+        _job_or_404(cn, job_id)
+        c = cfg()
+        try:
+            d = outreach.draft(cn, c, job_id, email, ollama=Ollama(c["ollama_url"]))
+        except ValueError as e:
+            return _to_job(job_id, str(e))
+        msg = "Draft ready. Read it, edit it, then send it yourself from your email."
+        if d["dropped"]:
+            msg += f" {len(d['dropped'])} sentence(s) were dropped for saying things your resume doesn't."
+        return _to_job(job_id, msg, "outreach", f"&draft={d['id']}")
+
+    @app.post("/outreach/{draft_id}/save")
+    def outreach_save(draft_id: int, subject: str = Form(""), body: str = Form(""), action: str = Form("save")):
+        cn = conn()
+        d = outreach.get(cn, draft_id)
+        if d is None:
+            raise HTTPException(404)
+        if action == "delete":
+            outreach.delete(cn, draft_id)
+            return _to_job(d["job_id"], "Draft deleted.", "outreach")
+        outreach.save(cn, draft_id, subject, body)
+        if action == "sent":
+            outreach.mark_sent(cn, draft_id)
+            return _to_job(d["job_id"], "Noted as sent. If there's no reply in a week, one short follow-up is fine.",
+                           "outreach")
+        return _to_job(d["job_id"], "Saved.", "outreach", f"&draft={draft_id}")
+
+    @app.post("/contacts/test")
+    async def contacts_test(request: Request):
+        key = str((await request.form()).get("hunter_key", "")).strip()
+        if key:   # pasted and pressed Test without saving first
+            raw = config_mod.load_raw(config_path)
+            raw.setdefault("contacts", {}).setdefault("hunter", {})
+            if not isinstance(raw["contacts"]["hunter"], dict):
+                raw["contacts"]["hunter"] = {}
+            raw["contacts"]["hunter"]["api_key"] = key
+            config_mod.save(config_path, raw)
+        try:
+            acct = contacts.client_for(cfg()).account()
+            msg = ("Hunter key works." + (f" {acct['left']:g} of {acct['available']:g} credits left this month."
+                                          if acct.get("left") is not None else ""))
+        except contacts.ContactsError as e:
+            msg = f"Hunter: {e}"
+        return RedirectResponse("/setup?msg=" + quote(msg) + "#contacts", status_code=303)
 
     @app.get("/job/{job_id}/file/{name}")
     def job_file(job_id: str, name: str):
@@ -577,7 +694,9 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         except Exception:
             suggested = {}
         tg = telegram.settings(raw)
-        return page(request, "setup.html", raw=raw, has_config=config_path.exists(),
+        cs = contacts.settings(raw)
+        return page(request, "setup.html", ct={"enabled": cs["enabled"], "has_key": bool(cs["key"]),
+                                               "per_lookup": cs["per_lookup"], "signup": contacts.SIGNUP}, raw=raw, has_config=config_path.exists(),
                     applicant=raw.get("applicant") or {}, suggested=suggested,
                     resume_ok=configured(), nav="setup", mode=approvals.mode(raw),
                     tg={"has_token": bool(tg["token"]), "linked": bool(tg["token"] and tg["chat_id"]),
@@ -649,6 +768,21 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             auto["ask_hours"] = int(form.get("auto_ask_hours") or 48)
         if "cover_shown" in form:
             raw.setdefault("cover_letter", {})["enabled"] = "cover_enabled" in form
+        if "contacts_shown" in form:
+            ct = raw.get("contacts") if isinstance(raw.get("contacts"), dict) else {}
+            ct["enabled"] = "contacts_enabled" in form
+            try:
+                ct["per_lookup"] = max(1, min(10, int(form.get("contacts_per_lookup") or 5)))
+            except ValueError:
+                ct["per_lookup"] = 5
+            hk = ct.get("hunter") if isinstance(ct.get("hunter"), dict) else {}
+            key = str(form.get("hunter_key", "")).strip()
+            if key:                          # empty keeps the saved key (the field never shows it)
+                hk["api_key"] = key
+            if "hunter_forget" in form:
+                hk["api_key"] = None
+            ct["hunter"] = hk
+            raw["contacts"] = ct
         if "telegram_shown" in form:
             tg = raw.setdefault("telegram", {})
             token = str(form.get("telegram_token", "")).strip()

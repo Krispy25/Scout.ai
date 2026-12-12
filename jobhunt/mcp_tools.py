@@ -68,6 +68,7 @@ EDITABLE = {
     "auto.enabled": bool, "auto.mode": str, "auto.min_score": (int, float), "auto.daily_cap": int,
     "auto.ask_hours": (int, float), "cover_letter.enabled": bool,
     "server.every_minutes": int,
+    "contacts.enabled": bool, "contacts.per_lookup": int,
     "learning.auto": bool, "scoring.learned": bool, "learning.log": bool,
 }
 APPLICANT_KEYS = ("first_name", "last_name", "email", "phone", "linkedin", "github", "website",
@@ -355,6 +356,34 @@ class ScoutTools:
                           "confirmation": r["confirmation"]} for r in rows]}
 
     @_locked
+    def find_contacts(self, job_id: str, who: str = "recruiters", refresh: bool = False) -> dict:
+        from . import contacts
+        row = self._row(job_id)
+        try:
+            out = contacts.find(self.conn, self.cfg, dict(row), who=who, refresh=bool(refresh))
+        except contacts.ContactsError as e:
+            return {"error": str(e)}
+        keep = ("name", "position", "email", "badge_text", "badge_help", "confidence", "where", "first_source")
+        return {"company": contacts.company_label(row["company"]), "message": out["message"],
+                "credits_used": out["credits_used"], "from_cache": out["from_cache"],
+                "people": [{k: p.get(k) for k in keep} for p in out["people"] if p["email"]
+                           not in contacts.do_not_contact(self.conn)],
+                "in_the_posting": contacts.posting_emails(row["description"] or ""),
+                "note": "Scout never emails these people. Offer the user a draft (draft_outreach) that "
+                        "they read and send themselves, one person at a time."}
+
+    @_locked
+    def draft_outreach(self, job_id: str, email: str) -> dict:
+        from . import outreach
+        self._row(job_id)
+        d = outreach.draft(self.conn, self.cfg, job_id, email, ollama=self.ollama)
+        return {"draft_id": d["id"], "to": d["email"], "subject": d["subject"], "body": d["body"],
+                "written_by": d["by"], "dropped_by_checks": d["dropped"],
+                "open_on_job_page": self.dashboard_url(f"/job/{quote(job_id, safe=':')}?draft={d['id']}#outreach"),
+                "note": "This is a draft only. Show it to the user; they edit and send it from their own "
+                        "email. There is no tool to send it."}
+
+    @_locked
     def daily_summary(self, hours: int = 24) -> dict:
         s = auto.summary(self.conn, since_hours=int(hours))
         s["text"] = auto.summary_text(s)
@@ -382,6 +411,10 @@ class ScoutTools:
         raw = config_mod.load_raw(self._need_config_path())
         out = {k: copy.deepcopy(raw.get(k)) for k in ("brain", "profile", "sources", "auto", "server")}
         out["applicant"] = {k: (raw.get("applicant") or {}).get(k) for k in APPLICANT_KEYS}
+        from . import contacts
+        cs = contacts.settings(raw)   # never the Hunter key itself
+        out["contacts"] = {"enabled": cs["enabled"], "per_lookup": cs["per_lookup"],
+                           "monthly_budget": cs["monthly_budget"], "has_hunter_key": bool(cs["key"])}
         out["editable"] = sorted(EDITABLE) + [f"applicant.{k}" for k in APPLICANT_KEYS]
         return out
 

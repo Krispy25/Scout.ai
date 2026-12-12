@@ -230,6 +230,31 @@ def _approvals(args, cfg, conn, ollama) -> int:
     return 0
 
 
+def _contacts(args, cfg, conn) -> int:
+    from . import contacts
+    row = db.get(conn, args.id)
+    if row is None:
+        print(f"No job with id {args.id}")
+        return 1
+    try:
+        out = contacts.find(conn, cfg, dict(row), who=args.who, refresh=args.refresh)
+    except contacts.ContactsError as e:
+        print(e)
+        return 1
+    print(out["message"])
+    blocked = contacts.do_not_contact(conn)
+    for c in out["people"]:
+        if c["email"] in blocked:
+            continue
+        who = c["name"] or "Team inbox"
+        role = f", {c['position']}" if c.get("position") else ""
+        print(f"  {who}{role}\n    {c['email']}  [{c['badge_text']}]  {c['where']}")
+    for e in contacts.posting_emails(row["description"] or ""):
+        print(f"  {e}  [From the posting]")
+    print("Draft a note with: python -m jobhunt outreach <job id> <email>  (you send it yourself)")
+    return 0
+
+
 def _telegram(args, cfg, conn) -> int:
     from . import telegram
     if args.action == "test":
@@ -298,6 +323,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--skip", type=int, metavar="ID", help="don't apply, and hide the job")
     p = sub.add_parser("log", help="applications sent"); p.add_argument("-n", type=int, default=50)
     p = sub.add_parser("telegram", help="approve from your phone"); p.add_argument("action", choices=["pair", "test", "unlink"])
+    p = sub.add_parser("contacts", help="recruiters and hiring managers at a job's company (your Hunter key)")
+    p.add_argument("id"); p.add_argument("--who", choices=["recruiters", "team"], default="recruiters")
+    p.add_argument("--refresh", action="store_true", help="look again (uses credits)")
+    p = sub.add_parser("outreach", help="draft an email to one contact; you send it yourself")
+    p.add_argument("id"); p.add_argument("email")
     sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
     p = sub.add_parser("eval", help="measure Ask Scout's accuracy on the test set in eval/")
     p.add_argument("--model", help="also ask this local model every question, e.g. qwen2.5:7b")
@@ -460,6 +490,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"    site said: {_short(r['confirmation'], 100)}")
     elif args.cmd == "telegram":
         return _telegram(args, cfg, conn)
+    elif args.cmd == "contacts":
+        return _contacts(args, cfg, conn)
+    elif args.cmd == "outreach":
+        from . import outreach
+        d = outreach.draft(conn, cfg, args.id, args.email, ollama=ollama)
+        print(f"To: {d['email']}\nSubject: {d['subject']}\n\n{d['body']}\n")
+        for sentence, why in d["dropped"]:
+            print(f"  (dropped: {_short(sentence, 70)} - {why})")
+        print("A draft only: edit it and send it yourself from your email. It's also on the job's page.")
     elif args.cmd == "run":
         do_deep = not args.no_deep and (cfg.get("deep") or {}).get("enabled", True)
         while True:

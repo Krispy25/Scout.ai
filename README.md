@@ -125,6 +125,24 @@ Everyone uses their own bot, so messages only go to you:
 It works while Scout is running on your computer; nothing is opened to the
 internet. Without Telegram, requests still show on the To do page.
 
+## People to reach (optional)
+
+A job page can list recruiters, HR people and the hiring team at that company,
+with emails, titles, how sure each address is, and where it was seen. Scout
+writes a short email draft from your resume; you send it from your own email
+app. Scout never sends email.
+
+It uses your own free Hunter.io key (50 credits a month):
+
+1. Make a free account at [hunter.io](https://hunter.io/users/sign_up).
+2. In Hunter, open **API** from the account menu and copy your API key.
+3. In Scout's Settings, step 9, turn on **Hiring contacts**, paste the key and
+   press **Test key**. It's saved only in your `config.yaml`.
+
+Scout looks people up only when you press **Find** on a job, keeps each
+company's list for 30 days so it isn't paid for twice, and stops at your
+monthly budget. Write to one person about one job, and stop if they ask.
+
 ## Commands
 
 | Command | What it does |
@@ -142,6 +160,8 @@ internet. Without Telegram, requests still show on the To do page.
 | `python -m jobhunt approvals [--apply ID \| --skip ID]` | Filled forms waiting for your yes, and answering one |
 | `python -m jobhunt log` | Applications sent, how, and the site's confirmation |
 | `python -m jobhunt telegram pair\|test\|unlink` | Link your phone to approve from Telegram |
+| `python -m jobhunt contacts <id> [--who team] [--refresh]` | People to reach at that job's company (uses Hunter credits) |
+| `python -m jobhunt outreach <id> <email>` | A short email draft to one of them; you send it |
 | `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
 | `python -m jobhunt serve` | The dashboard |
 | `python -m jobhunt claude-setup` | Print the MCP server settings for Claude Desktop / Claude Code (optional) |
